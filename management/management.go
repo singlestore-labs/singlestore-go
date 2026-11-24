@@ -783,6 +783,27 @@ func (e GetV2BillingUsageParamsAggregateBy) Valid() bool {
 	}
 }
 
+// Defines values for GetV2UsersParamsUserKind.
+const (
+	GetV2UsersParamsUserKindCloudPrincipal GetV2UsersParamsUserKind = "CloudPrincipal"
+	GetV2UsersParamsUserKindServiceAccount GetV2UsersParamsUserKind = "ServiceAccount"
+	GetV2UsersParamsUserKindStandard       GetV2UsersParamsUserKind = "Standard"
+)
+
+// Valid indicates whether the value is a known member of the GetV2UsersParamsUserKind enum.
+func (e GetV2UsersParamsUserKind) Valid() bool {
+	switch e {
+	case GetV2UsersParamsUserKindCloudPrincipal:
+		return true
+	case GetV2UsersParamsUserKindServiceAccount:
+		return true
+	case GetV2UsersParamsUserKindStandard:
+		return true
+	default:
+		return false
+	}
+}
+
 // AppToken defines model for AppToken.
 type AppToken struct {
 	// ExpiresAt The time at which this JWT token will become invalid
@@ -3084,12 +3105,29 @@ type GetV2TeamsTeamIDIdentityRolesParams struct {
 
 // GetV2UsersParams defines parameters for GetV2Users.
 type GetV2UsersParams struct {
-	// Email Show only users with an email address matching this value or regular expression.
+	// Email Deprecated. Show only users whose email equals this value or matches it as an RE2 regular expression. The API server evaluates the expression. Matching is case-sensitive and unanchored. An address matches exactly even when the value is not a matching expression. \Q...\E quotes a literal inside an expression.
+	// Deprecated: this property has been marked as deprecated upstream, but no `x-deprecated-reason` was set
 	Email *string `form:"email,omitempty" json:"email,omitempty"`
+
+	// Limit Page size. Defaults to 1000 when omitted. Maximum 1000.
+	// One page of at most this many members is read. userKind is applied before the page is cut.
+	// The email filter applies to that page, so the array can be shorter than limit.
+	// An empty array means no later page matches.
+	// The response remains a JSON array.
+	Limit *int `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// Cursor Opaque page cursor returned in the `X-Next-Cursor` response header. Continues at the next page of members.
+	Cursor *string `form:"cursor,omitempty" json:"cursor,omitempty"`
+
+	// UserKind Return only members of this kind. The state service applies this before the page is cut, so limit counts members of this kind.
+	UserKind *GetV2UsersParamsUserKind `form:"userKind,omitempty" json:"userKind,omitempty"`
 
 	// Fields Comma-separated values list that correspond to the filtered fields for returned entities
 	Fields *Fields `form:"fields,omitempty" json:"fields,omitempty"`
 }
+
+// GetV2UsersParamsUserKind defines parameters for GetV2Users.
+type GetV2UsersParamsUserKind string
 
 // PostV2UsersJSONBody defines parameters for PostV2Users.
 type PostV2UsersJSONBody struct {
@@ -3446,8 +3484,9 @@ type ClientInterface interface {
 	// There are no dedicated list or get endpoints for cloud principals. To query
 	// existing cloud principals, use the Users endpoints:
 	//
-	// - **List**: `GET /v1/users` returns every member of the organization. Filter the
-	//   results to the entries where `userKind` is `CloudPrincipal`.
+	// - **List**: `GET /v1/users?userKind=CloudPrincipal` returns one page of at most 1000 cloud principals.
+	//   The state service applies `userKind` before the page is cut. Repeat the call with `cursor` set to
+	//   the `X-Next-Cursor` response header until that header is absent.
 	// - **Get**: `GET /v1/users/{userID}` returns a single cloud principal, where `userID`
 	//   is the `cloudPrincipalID` returned when the cloud principal was created.
 	//
@@ -3466,8 +3505,9 @@ type ClientInterface interface {
 	// There are no dedicated list or get endpoints for cloud principals. To query
 	// existing cloud principals, use the Users endpoints:
 	//
-	// - **List**: `GET /v1/users` returns every member of the organization. Filter the
-	//   results to the entries where `userKind` is `CloudPrincipal`.
+	// - **List**: `GET /v1/users?userKind=CloudPrincipal` returns one page of at most 1000 cloud principals.
+	//   The state service applies `userKind` before the page is cut. Repeat the call with `cursor` set to
+	//   the `X-Next-Cursor` response header until that header is absent.
 	// - **Get**: `GET /v1/users/{userID}` returns a single cloud principal, where `userID`
 	//   is the `cloudPrincipalID` returned when the cloud principal was created.
 	//
@@ -5070,8 +5110,9 @@ type ClientInterface interface {
 // There are no dedicated list or get endpoints for cloud principals. To query
 // existing cloud principals, use the Users endpoints:
 //
-//   - **List**: `GET /v1/users` returns every member of the organization. Filter the
-//     results to the entries where `userKind` is `CloudPrincipal`.
+//   - **List**: `GET /v1/users?userKind=CloudPrincipal` returns one page of at most 1000 cloud principals.
+//     The state service applies `userKind` before the page is cut. Repeat the call with `cursor` set to
+//     the `X-Next-Cursor` response header until that header is absent.
 //   - **Get**: `GET /v1/users/{userID}` returns a single cloud principal, where `userID`
 //     is the `cloudPrincipalID` returned when the cloud principal was created.
 //
@@ -5100,8 +5141,9 @@ func (c *Client) PostV1CloudPrincipalsWithBody(ctx context.Context, contentType 
 // There are no dedicated list or get endpoints for cloud principals. To query
 // existing cloud principals, use the Users endpoints:
 //
-//   - **List**: `GET /v1/users` returns every member of the organization. Filter the
-//     results to the entries where `userKind` is `CloudPrincipal`.
+//   - **List**: `GET /v1/users?userKind=CloudPrincipal` returns one page of at most 1000 cloud principals.
+//     The state service applies `userKind` before the page is cut. Repeat the call with `cursor` set to
+//     the `X-Next-Cursor` response header until that header is absent.
 //   - **Get**: `GET /v1/users/{userID}` returns a single cloud principal, where `userID`
 //     is the `cloudPrincipalID` returned when the cloud principal was created.
 //
@@ -13377,6 +13419,42 @@ func NewGetV2UsersRequest(server string, params *GetV2UsersParams) (*http.Reques
 
 		}
 
+		if params.Limit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Cursor != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "cursor", *params.Cursor, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.UserKind != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "userKind", *params.UserKind, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
 		if params.Fields != nil {
 
 			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "fields", *params.Fields, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
@@ -13702,8 +13780,9 @@ type ClientWithResponsesInterface interface {
 	// There are no dedicated list or get endpoints for cloud principals. To query
 	// existing cloud principals, use the Users endpoints:
 	//
-	// - **List**: `GET /v1/users` returns every member of the organization. Filter the
-	//   results to the entries where `userKind` is `CloudPrincipal`.
+	// - **List**: `GET /v1/users?userKind=CloudPrincipal` returns one page of at most 1000 cloud principals.
+	//   The state service applies `userKind` before the page is cut. Repeat the call with `cursor` set to
+	//   the `X-Next-Cursor` response header until that header is absent.
 	// - **Get**: `GET /v1/users/{userID}` returns a single cloud principal, where `userID`
 	//   is the `cloudPrincipalID` returned when the cloud principal was created.
 	//
@@ -13722,8 +13801,9 @@ type ClientWithResponsesInterface interface {
 	// There are no dedicated list or get endpoints for cloud principals. To query
 	// existing cloud principals, use the Users endpoints:
 	//
-	// - **List**: `GET /v1/users` returns every member of the organization. Filter the
-	//   results to the entries where `userKind` is `CloudPrincipal`.
+	// - **List**: `GET /v1/users?userKind=CloudPrincipal` returns one page of at most 1000 cloud principals.
+	//   The state service applies `userKind` before the page is cut. Repeat the call with `cursor` set to
+	//   the `X-Next-Cursor` response header until that header is absent.
 	// - **Get**: `GET /v1/users/{userID}` returns a single cloud principal, where `userID`
 	//   is the `cloudPrincipalID` returned when the cloud principal was created.
 	//
@@ -20251,11 +20331,18 @@ func (r GetV2TeamsTeamIDIdentityRolesResponse) ContentType() string {
 	return ""
 }
 
+// GetV2UsersResponse200Headers the declared response headers of an HTTP 200 response for GetV2Users
+type GetV2UsersResponse200Headers struct {
+	XNextCursor *string
+}
+
 type GetV2UsersResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
 	// JSON200 the response for an HTTP 200 `application/json` response
 	JSON200 *[]User
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *GetV2UsersResponse200Headers
 }
 
 // GetJSON200 returns the response for an HTTP 200 `application/json` response
@@ -20499,8 +20586,9 @@ func (r GetV2UsersUserIDIdentityRolesResponse) ContentType() string {
 // There are no dedicated list or get endpoints for cloud principals. To query
 // existing cloud principals, use the Users endpoints:
 //
-//   - **List**: `GET /v1/users` returns every member of the organization. Filter the
-//     results to the entries where `userKind` is `CloudPrincipal`.
+//   - **List**: `GET /v1/users?userKind=CloudPrincipal` returns one page of at most 1000 cloud principals.
+//     The state service applies `userKind` before the page is cut. Repeat the call with `cursor` set to
+//     the `X-Next-Cursor` response header until that header is absent.
 //   - **Get**: `GET /v1/users/{userID}` returns a single cloud principal, where `userID`
 //     is the `cloudPrincipalID` returned when the cloud principal was created.
 //
@@ -20525,8 +20613,9 @@ func (c *ClientWithResponses) PostV1CloudPrincipalsWithBodyWithResponse(ctx cont
 // There are no dedicated list or get endpoints for cloud principals. To query
 // existing cloud principals, use the Users endpoints:
 //
-//   - **List**: `GET /v1/users` returns every member of the organization. Filter the
-//     results to the entries where `userKind` is `CloudPrincipal`.
+//   - **List**: `GET /v1/users?userKind=CloudPrincipal` returns one page of at most 1000 cloud principals.
+//     The state service applies `userKind` before the page is cut. Repeat the call with `cursor` set to
+//     the `X-Next-Cursor` response header until that header is absent.
 //   - **Get**: `GET /v1/users/{userID}` returns a single cloud principal, where `userID`
 //     is the `cloudPrincipalID` returned when the cloud principal was created.
 //
@@ -27555,6 +27644,19 @@ func ParseGetV2UsersResponse(rsp *http.Response) (*GetV2UsersResponse, error) {
 	case rsp.StatusCode == 500:
 		break // No content-type
 
+	}
+
+	switch {
+	case rsp.StatusCode == 200:
+		var headers GetV2UsersResponse200Headers
+		if values := rsp.Header.Values("X-Next-Cursor"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-Next-Cursor", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XNextCursor = &value
+		}
+		response.Headers200 = &headers
 	}
 
 	return response, nil

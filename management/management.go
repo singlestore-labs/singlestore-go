@@ -141,6 +141,27 @@ func (e BillingUsageMetric) Valid() bool {
 	}
 }
 
+// Defines values for CABundleState.
+const (
+	CABundleStateERROR    CABundleState = "ERROR"
+	CABundleStatePENDING  CABundleState = "PENDING"
+	CABundleStateUPLOADED CABundleState = "UPLOADED"
+)
+
+// Valid indicates whether the value is a known member of the CABundleState enum.
+func (e CABundleState) Valid() bool {
+	switch e {
+	case CABundleStateERROR:
+		return true
+	case CABundleStatePENDING:
+		return true
+	case CABundleStateUPLOADED:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for CloudFunctionCreateTargetType.
 const (
 	CloudFunctionCreateTargetTypeCLUSTER          CloudFunctionCreateTargetType = "CLUSTER"
@@ -1296,6 +1317,27 @@ func (e GetV2BillingUsageParamsAggregateBy) Valid() bool {
 	case GetV2BillingUsageParamsAggregateByHour:
 		return true
 	case GetV2BillingUsageParamsAggregateByMonth:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for GetV2UsersParamsUserKind.
+const (
+	GetV2UsersParamsUserKindCloudPrincipal GetV2UsersParamsUserKind = "CloudPrincipal"
+	GetV2UsersParamsUserKindServiceAccount GetV2UsersParamsUserKind = "ServiceAccount"
+	GetV2UsersParamsUserKindStandard       GetV2UsersParamsUserKind = "Standard"
+)
+
+// Valid indicates whether the value is a known member of the GetV2UsersParamsUserKind enum.
+func (e GetV2UsersParamsUserKind) Valid() bool {
+	switch e {
+	case GetV2UsersParamsUserKindCloudPrincipal:
+		return true
+	case GetV2UsersParamsUserKindServiceAccount:
+		return true
+	case GetV2UsersParamsUserKindStandard:
 		return true
 	default:
 		return false
@@ -5113,12 +5155,29 @@ type GetV2TeamsTeamIDIdentityRolesParams struct {
 
 // GetV2UsersParams defines parameters for GetV2Users.
 type GetV2UsersParams struct {
-	// Email Show only users with an email address matching this value or regular expression.
+	// Email Deprecated. Show only users whose email equals this value or matches it as an RE2 regular expression. The API server evaluates the expression. Matching is case-sensitive and unanchored. An address matches exactly even when the value is not a matching expression. \Q...\E quotes a literal inside an expression.
+	// Deprecated: this property has been marked as deprecated upstream, but no `x-deprecated-reason` was set
 	Email *string `form:"email,omitempty" json:"email,omitempty"`
+
+	// Limit Page size. Defaults to 1000 when omitted. Maximum 1000.
+	// One page of at most this many members is read. userKind is applied before the page is cut.
+	// The email filter applies to that page, so the array can be shorter than limit.
+	// An empty array means no later page matches.
+	// The response remains a JSON array.
+	Limit *int `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// Cursor Opaque page cursor returned in the `X-Next-Cursor` response header. Continues at the next page of members.
+	Cursor *string `form:"cursor,omitempty" json:"cursor,omitempty"`
+
+	// UserKind Return only members of this kind. The state service applies this before the page is cut, so limit counts members of this kind.
+	UserKind *GetV2UsersParamsUserKind `form:"userKind,omitempty" json:"userKind,omitempty"`
 
 	// Fields Comma-separated values list that correspond to the filtered fields for returned entities
 	Fields *Fields `form:"fields,omitempty" json:"fields,omitempty"`
 }
+
+// GetV2UsersParamsUserKind defines parameters for GetV2Users.
+type GetV2UsersParamsUserKind string
 
 // PostV2UsersJSONBody defines parameters for PostV2Users.
 type PostV2UsersJSONBody struct {
@@ -5294,6 +5353,9 @@ type PatchV2ClustersClusterIDJSONRequestBody = Cluster
 // PatchV2ClustersClusterIDAccessControlsJSONRequestBody defines body for PatchV2ClustersClusterIDAccessControls for application/json ContentType.
 type PatchV2ClustersClusterIDAccessControlsJSONRequestBody = ControlAccessAction
 
+// PostV2ClustersClusterIDCaBundleJSONRequestBody defines body for PostV2ClustersClusterIDCaBundle for application/json ContentType.
+type PostV2ClustersClusterIDCaBundleJSONRequestBody = CABundleUpload
+
 // DeleteV2ClustersClusterIDDelegatedEntitiesJSONRequestBody defines body for DeleteV2ClustersClusterIDDelegatedEntities for application/json ContentType.
 type DeleteV2ClustersClusterIDDelegatedEntitiesJSONRequestBody = DelegatedEntitiesRemove
 
@@ -5327,7 +5389,12 @@ type PostV2InvitationsJSONRequestBody = UserInvitationCreate
 // PostV2JobsJSONRequestBody defines body for PostV2Jobs for application/json ContentType.
 type PostV2JobsJSONRequestBody = JobCreateV2
 
+// PatchV2OrganizationAccessControlsJSONRequestBody defines body for PatchV2OrganizationAccessControls for application/json ContentType.
+type PatchV2OrganizationAccessControlsJSONRequestBody = ControlAccessAction
+
 // PatchV2OrganizationsOrganizationIDAccessControlsJSONRequestBody defines body for PatchV2OrganizationsOrganizationIDAccessControls for application/json ContentType.
+//
+// Deprecated: this type has been marked as deprecated upstream, but no `x-deprecated-reason` was set
 type PatchV2OrganizationsOrganizationIDAccessControlsJSONRequestBody = ControlAccessAction
 
 // PostV2PrivateConnectionsJSONRequestBody defines body for PostV2PrivateConnections for application/json ContentType.
@@ -5616,8 +5683,9 @@ type ClientInterface interface {
 	// There are no dedicated list or get endpoints for cloud principals. To query
 	// existing cloud principals, use the Users endpoints:
 	//
-	// - **List**: `GET /v1/users` returns every member of the organization. Filter the
-	//   results to the entries where `userKind` is `CloudPrincipal`.
+	// - **List**: `GET /v1/users?userKind=CloudPrincipal` returns one page of at most 1000 cloud principals.
+	//   The state service applies `userKind` before the page is cut. Repeat the call with `cursor` set to
+	//   the `X-Next-Cursor` response header until that header is absent.
 	// - **Get**: `GET /v1/users/{userID}` returns a single cloud principal, where `userID`
 	//   is the `cloudPrincipalID` returned when the cloud principal was created.
 	//
@@ -5636,8 +5704,9 @@ type ClientInterface interface {
 	// There are no dedicated list or get endpoints for cloud principals. To query
 	// existing cloud principals, use the Users endpoints:
 	//
-	// - **List**: `GET /v1/users` returns every member of the organization. Filter the
-	//   results to the entries where `userKind` is `CloudPrincipal`.
+	// - **List**: `GET /v1/users?userKind=CloudPrincipal` returns one page of at most 1000 cloud principals.
+	//   The state service applies `userKind` before the page is cut. Repeat the call with `cursor` set to
+	//   the `X-Next-Cursor` response header until that header is absent.
 	// - **Get**: `GET /v1/users/{userID}` returns a single cloud principal, where `userID`
 	//   is the `cloudPrincipalID` returned when the cloud principal was created.
 	//
@@ -7034,7 +7103,7 @@ type ClientInterface interface {
 	//
 	// Returns the access-control template for the given resource type in the current organization.
 	// Templates define the default direct grants applied when a cluster or database is created.
-	// Requires the RBACRoleV2 feature flag. Available to all organization members.
+	// Available to all organization members when this API is enabled for the organization.
 	// `resourceType` must be `Cluster` or `Database`.
 	//
 	// This route is currently not supported by BYOC.
@@ -7045,7 +7114,7 @@ type ClientInterface interface {
 	// PatchV2AccessControlTemplatesResourceTypeWithBody Updates default grants for new clusters or databases
 	//
 	// Grants and/or revokes roles on the access-control template for the given resource type.
-	// Requires the RBACRoleV2 feature flag and OrganizationControlAccess permission.
+	// Requires OrganizationControlAccess permission and that this API is enabled for the organization.
 	// `resourceType` must be `Cluster` or `Database`.
 	//
 	// This route is currently not supported by BYOC.
@@ -7058,7 +7127,7 @@ type ClientInterface interface {
 	// PatchV2AccessControlTemplatesResourceType Updates default grants for new clusters or databases
 	//
 	// Grants and/or revokes roles on the access-control template for the given resource type.
-	// Requires the RBACRoleV2 feature flag and OrganizationControlAccess permission.
+	// Requires OrganizationControlAccess permission and that this API is enabled for the organization.
 	// `resourceType` must be `Cluster` or `Database`.
 	//
 	// This route is currently not supported by BYOC.
@@ -7290,6 +7359,56 @@ type ClientInterface interface {
 	// Corresponds with PATCH /v2/clusters/{clusterID}/accessControls (the `PatchV2ClustersClusterIDAccessControls` operationId).
 	PatchV2ClustersClusterIDAccessControls(ctx context.Context, clusterID ClusterID, body PatchV2ClustersClusterIDAccessControlsJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// DeleteV2ClustersClusterIDCaBundle Removes the CA bundle of a cluster
+	//
+	// Removes the CA bundle of the cluster. Clusters with the same `groupID` share one CA bundle, so the removal applies to all of them. If the cluster has no CA bundle, the request succeeds and does nothing. This includes the case where the most recent upload failed: the `ERROR` state remains until a new upload completes.
+	//
+	// The change is applied asynchronously, so wait for the removal to complete before uploading a new bundle. Don't send another upload or removal while one is in progress.
+	//
+	// Corresponds with DELETE /v2/clusters/{clusterID}/caBundle (the `DeleteV2ClustersClusterIDCaBundle` operationId).
+	DeleteV2ClustersClusterIDCaBundle(ctx context.Context, clusterID ClusterID, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetV2ClustersClusterIDCaBundle Gets the CA bundle of a cluster
+	//
+	// Returns the CA bundle of the cluster, along with its state. Clusters with the same `groupID` share one CA bundle, so the same bundle is returned for each of them.
+	//
+	// Uploads and removals are applied asynchronously. The response reflects the most recent completed upload or removal, not one that is still in progress. To wait for an upload to complete, poll this endpoint, with a timeout, until the state is `UPLOADED`. To wait for a removal to complete, poll until it returns a 404 status.
+	//
+	// If an earlier upload failed, the `ERROR` state is returned until a new upload completes. As a result, an `ERROR` state returned right after an upload may refer to the earlier attempt.
+	//
+	// Corresponds with GET /v2/clusters/{clusterID}/caBundle (the `GetV2ClustersClusterIDCaBundle` operationId).
+	GetV2ClustersClusterIDCaBundle(ctx context.Context, clusterID ClusterID, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// PostV2ClustersClusterIDCaBundleWithBody Uploads a CA bundle for a cluster
+	//
+	// Uploads a PEM-encoded CA bundle that the cluster uses to verify client certificates for mutual TLS (mTLS) connections. Clusters with the same `groupID` share one CA bundle, so the upload applies to all of them.
+	//
+	// A cluster can have only one CA bundle. If one already exists, the request fails with a 409 status. To replace a bundle, remove the existing one first, wait for the removal to complete, and then upload the new bundle.
+	//
+	// Don't send another upload or removal while one is in progress. Wait for it to complete first (see `GET /v2/clusters/{clusterID}/caBundle`).
+	//
+	// The change is applied asynchronously, so it can take a minute for the cluster to pick up the bundle.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /v2/clusters/{clusterID}/caBundle (the `PostV2ClustersClusterIDCaBundle` operationId).
+	PostV2ClustersClusterIDCaBundleWithBody(ctx context.Context, clusterID ClusterID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// PostV2ClustersClusterIDCaBundle Uploads a CA bundle for a cluster
+	//
+	// Uploads a PEM-encoded CA bundle that the cluster uses to verify client certificates for mutual TLS (mTLS) connections. Clusters with the same `groupID` share one CA bundle, so the upload applies to all of them.
+	//
+	// A cluster can have only one CA bundle. If one already exists, the request fails with a 409 status. To replace a bundle, remove the existing one first, wait for the removal to complete, and then upload the new bundle.
+	//
+	// Don't send another upload or removal while one is in progress. Wait for it to complete first (see `GET /v2/clusters/{clusterID}/caBundle`).
+	//
+	// The change is applied asynchronously, so it can take a minute for the cluster to pick up the bundle.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /v2/clusters/{clusterID}/caBundle (the `PostV2ClustersClusterIDCaBundle` operationId).
+	PostV2ClustersClusterIDCaBundle(ctx context.Context, clusterID ClusterID, body PostV2ClustersClusterIDCaBundleJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// DeleteV2ClustersClusterIDDelegatedEntitiesWithBody Removes entities that the cluster's cloud workload identity can assume
 	//
 	// Performs the same operation as the cluster group delegated entities DELETE endpoint. Removing entities through this cluster endpoint will update the delegated entities configuration for the entire cluster group. Entities to remove can be specified in the request body, via query parameters, or both (values will be merged and deduplicated).
@@ -7339,6 +7458,13 @@ type ClientInterface interface {
 	//
 	// Corresponds with GET /v2/clusters/{clusterID}/identity (the `GetV2ClustersClusterIDIdentity` operationId).
 	GetV2ClustersClusterIDIdentity(ctx context.Context, clusterID ClusterID, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetV2ClustersClusterIDMetrics Gets metrics for a cluster
+	//
+	// Returns metrics for the specified cluster in the current organization, in [OpenMetrics](https://github.com/OpenObservability/OpenMetrics/blob/main/specification/OpenMetrics.md) compatible format. The returned metrics include metrics for all clusters in the group.
+	//
+	// Corresponds with GET /v2/clusters/{clusterID}/metrics (the `GetV2ClustersClusterIDMetrics` operationId).
+	GetV2ClustersClusterIDMetrics(ctx context.Context, clusterID ClusterID, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetV2ClustersClusterIDPrivateConnections Gets private connection information for a cluster
 	//
@@ -7775,50 +7901,118 @@ type ClientInterface interface {
 	// Corresponds with GET /v2/jobs/{jobID}/parameters (the `GetV2JobsJobIDParameters` operationId).
 	GetV2JobsJobIDParameters(ctx context.Context, jobID JobID, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// GetV2Organization Gets information about the current organization
+	//
+	// Returns information about the current organization.
+	//
+	// Corresponds with GET /v2/organization (the `GetV2Organization` operationId).
+	GetV2Organization(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetV2OrganizationAccessControls Get access controls for the organization
+	//
+	// Return all roles granted on the current organization.
+	//
+	// This route is currently not supported by BYOC.
+	//
+	// Corresponds with GET /v2/organization/accessControls (the `GetV2OrganizationAccessControls` operationId).
+	GetV2OrganizationAccessControls(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// PatchV2OrganizationAccessControlsWithBody Grant or revoke access to the organization
+	//
+	// Grant or revoke roles to users or teams in the current organization.
+	//
+	// This route is currently not supported by BYOC.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PATCH /v2/organization/accessControls (the `PatchV2OrganizationAccessControls` operationId).
+	PatchV2OrganizationAccessControlsWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// PatchV2OrganizationAccessControls Grant or revoke access to the organization
+	//
+	// Grant or revoke roles to users or teams in the current organization.
+	//
+	// This route is currently not supported by BYOC.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PATCH /v2/organization/accessControls (the `PatchV2OrganizationAccessControls` operationId).
+	PatchV2OrganizationAccessControls(ctx context.Context, body PatchV2OrganizationAccessControlsJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// GetV2OrganizationsCurrent Gets information about the current organization
 	//
-	// Returns information about the current authorized user's organization.
+	// **Note**: This endpoint is deprecated. Use `GET /v2/organization` instead.
+	//
+	// Returns information about the current organization.
 	//
 	// Corresponds with GET /v2/organizations/current (the `GetV2OrganizationsCurrent` operationId).
+	//
+	// Deprecated: this operation has been marked as deprecated upstream, but no `x-deprecated-reason` was set
 	GetV2OrganizationsCurrent(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// GetV2OrganizationsOrganizationIDAccessControls Get RBAC access information about the organization
+	// GetV2OrganizationsOrganizationIDAccessControls Get access controls for the organization
 	//
-	// Return all the roles on the resource type, which include all grants of the given resource
+	// **Note**: This endpoint is deprecated. Use `GET /v2/organization/accessControls` instead.
+	//
+	// Return all roles granted on the current organization.
+	//
+	// This route is currently not supported by BYOC.
 	//
 	// Corresponds with GET /v2/organizations/{organizationID}/accessControls (the `GetV2OrganizationsOrganizationIDAccessControls` operationId).
+	//
+	// Deprecated: this operation has been marked as deprecated upstream, but no `x-deprecated-reason` was set
 	GetV2OrganizationsOrganizationIDAccessControls(ctx context.Context, organizationID OrganizationID, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// PatchV2OrganizationsOrganizationIDAccessControlsWithBody Update the RBAC grants on the organization
+	// PatchV2OrganizationsOrganizationIDAccessControlsWithBody Grant or revoke access to the organization
 	//
-	// Grant or revoke grants on roles of the resource.
+	// **Note**: This endpoint is deprecated. Use `PATCH /v2/organization/accessControls` instead.
+	//
+	// Grant or revoke roles to users or teams in the current organization.
+	//
+	// This route is currently not supported by BYOC.
 	//
 	// Takes any type of body and a specified content type.
 	//
 	// Corresponds with PATCH /v2/organizations/{organizationID}/accessControls (the `PatchV2OrganizationsOrganizationIDAccessControls` operationId).
+	//
+	// Deprecated: this operation has been marked as deprecated upstream, but no `x-deprecated-reason` was set
 	PatchV2OrganizationsOrganizationIDAccessControlsWithBody(ctx context.Context, organizationID OrganizationID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// PatchV2OrganizationsOrganizationIDAccessControls Update the RBAC grants on the organization
+	// PatchV2OrganizationsOrganizationIDAccessControls Grant or revoke access to the organization
 	//
-	// Grant or revoke grants on roles of the resource.
+	// **Note**: This endpoint is deprecated. Use `PATCH /v2/organization/accessControls` instead.
+	//
+	// Grant or revoke roles to users or teams in the current organization.
+	//
+	// This route is currently not supported by BYOC.
 	//
 	// Takes a body of the `application/json` content type.
 	//
 	// Corresponds with PATCH /v2/organizations/{organizationID}/accessControls (the `PatchV2OrganizationsOrganizationIDAccessControls` operationId).
+	//
+	// Deprecated: this operation has been marked as deprecated upstream, but no `x-deprecated-reason` was set
 	PatchV2OrganizationsOrganizationIDAccessControls(ctx context.Context, organizationID OrganizationID, body PatchV2OrganizationsOrganizationIDAccessControlsJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetV2OrganizationsOrganizationIDClustersClusterIDMetrics Gets metrics for a cluster
 	//
-	// Returns metrics for the specified cluster ID, in [OpenMetrics](https://github.com/OpenObservability/OpenMetrics/blob/main/specification/OpenMetrics.md) compatible format. You must specify the organization ID and cluster ID in the API call. To fetch the organization id use the /v1/organizations/current endpoint.
+	// **Note**: This endpoint is deprecated. Use `GET /v2/clusters/{clusterID}/metrics` instead.
+	//
+	// Returns metrics for the specified cluster in the current organization, in [OpenMetrics](https://github.com/OpenObservability/OpenMetrics/blob/main/specification/OpenMetrics.md) compatible format. The returned metrics include metrics for all clusters in the group.
 	//
 	// Corresponds with GET /v2/organizations/{organizationID}/clusters/{clusterID}/metrics (the `GetV2OrganizationsOrganizationIDClustersClusterIDMetrics` operationId).
+	//
+	// Deprecated: this operation has been marked as deprecated upstream, but no `x-deprecated-reason` was set
 	GetV2OrganizationsOrganizationIDClustersClusterIDMetrics(ctx context.Context, organizationID OrganizationID, clusterID ClusterID, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetV2OrganizationsOrganizationIDWorkspaceGroupsWorkspaceGroupIDMetrics Gets metrics for a workspace group
 	//
-	// Returns metrics for the specified workspace group ID, in [OpenMetrics](https://github.com/OpenObservability/OpenMetrics/blob/main/specification/OpenMetrics.md) compatible format. You must specify the organization ID and workspace group ID in the API call. To fetch the organization id use the /v1/organizations/current endpoint.
+	// **Note**: This endpoint is deprecated. Use `GET /v2/clusters/{clusterID}/metrics` instead.
+	//
+	// Returns metrics for the specified cluster group in the current organization, in [OpenMetrics](https://github.com/OpenObservability/OpenMetrics/blob/main/specification/OpenMetrics.md) compatible format. The returned metrics include metrics for all clusters in the group.
 	//
 	// Corresponds with GET /v2/organizations/{organizationID}/workspaceGroups/{workspaceGroupID}/metrics (the `GetV2OrganizationsOrganizationIDWorkspaceGroupsWorkspaceGroupIDMetrics` operationId).
+	//
+	// Deprecated: this operation has been marked as deprecated upstream, but no `x-deprecated-reason` was set
 	GetV2OrganizationsOrganizationIDWorkspaceGroupsWorkspaceGroupIDMetrics(ctx context.Context, organizationID OrganizationID, workspaceGroupID WorkspaceGroupID, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// PostV2PrivateConnectionsWithBody Creates a new private connection
@@ -8406,8 +8600,9 @@ func (c *Client) PostV1BillingUsageSimulate(ctx context.Context, body PostV1Bill
 // There are no dedicated list or get endpoints for cloud principals. To query
 // existing cloud principals, use the Users endpoints:
 //
-//   - **List**: `GET /v1/users` returns every member of the organization. Filter the
-//     results to the entries where `userKind` is `CloudPrincipal`.
+//   - **List**: `GET /v1/users?userKind=CloudPrincipal` returns one page of at most 1000 cloud principals.
+//     The state service applies `userKind` before the page is cut. Repeat the call with `cursor` set to
+//     the `X-Next-Cursor` response header until that header is absent.
 //   - **Get**: `GET /v1/users/{userID}` returns a single cloud principal, where `userID`
 //     is the `cloudPrincipalID` returned when the cloud principal was created.
 //
@@ -8436,8 +8631,9 @@ func (c *Client) PostV1CloudPrincipalsWithBody(ctx context.Context, contentType 
 // There are no dedicated list or get endpoints for cloud principals. To query
 // existing cloud principals, use the Users endpoints:
 //
-//   - **List**: `GET /v1/users` returns every member of the organization. Filter the
-//     results to the entries where `userKind` is `CloudPrincipal`.
+//   - **List**: `GET /v1/users?userKind=CloudPrincipal` returns one page of at most 1000 cloud principals.
+//     The state service applies `userKind` before the page is cut. Repeat the call with `cursor` set to
+//     the `X-Next-Cursor` response header until that header is absent.
 //   - **Get**: `GET /v1/users/{userID}` returns a single cloud principal, where `userID`
 //     is the `cloudPrincipalID` returned when the cloud principal was created.
 //
@@ -11381,7 +11577,7 @@ func (c *Client) PostV1WorkspacesWorkspaceIDSuspend(ctx context.Context, workspa
 //
 // Returns the access-control template for the given resource type in the current organization.
 // Templates define the default direct grants applied when a cluster or database is created.
-// Requires the RBACRoleV2 feature flag. Available to all organization members.
+// Available to all organization members when this API is enabled for the organization.
 // `resourceType` must be `Cluster` or `Database`.
 //
 // This route is currently not supported by BYOC.
@@ -11402,7 +11598,7 @@ func (c *Client) GetV2AccessControlTemplatesResourceType(ctx context.Context, re
 // PatchV2AccessControlTemplatesResourceTypeWithBody Updates default grants for new clusters or databases
 //
 // Grants and/or revokes roles on the access-control template for the given resource type.
-// Requires the RBACRoleV2 feature flag and OrganizationControlAccess permission.
+// Requires OrganizationControlAccess permission and that this API is enabled for the organization.
 // `resourceType` must be `Cluster` or `Database`.
 //
 // This route is currently not supported by BYOC.
@@ -11425,7 +11621,7 @@ func (c *Client) PatchV2AccessControlTemplatesResourceTypeWithBody(ctx context.C
 // PatchV2AccessControlTemplatesResourceType Updates default grants for new clusters or databases
 //
 // Grants and/or revokes roles on the access-control template for the given resource type.
-// Requires the RBACRoleV2 feature flag and OrganizationControlAccess permission.
+// Requires OrganizationControlAccess permission and that this API is enabled for the organization.
 // `resourceType` must be `Cluster` or `Database`.
 //
 // This route is currently not supported by BYOC.
@@ -11879,6 +12075,96 @@ func (c *Client) PatchV2ClustersClusterIDAccessControls(ctx context.Context, clu
 	return c.Client.Do(req)
 }
 
+// DeleteV2ClustersClusterIDCaBundle Removes the CA bundle of a cluster
+//
+// Removes the CA bundle of the cluster. Clusters with the same `groupID` share one CA bundle, so the removal applies to all of them. If the cluster has no CA bundle, the request succeeds and does nothing. This includes the case where the most recent upload failed: the `ERROR` state remains until a new upload completes.
+//
+// The change is applied asynchronously, so wait for the removal to complete before uploading a new bundle. Don't send another upload or removal while one is in progress.
+//
+// Corresponds with DELETE /v2/clusters/{clusterID}/caBundle (the `DeleteV2ClustersClusterIDCaBundle` operationId).
+func (c *Client) DeleteV2ClustersClusterIDCaBundle(ctx context.Context, clusterID ClusterID, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDeleteV2ClustersClusterIDCaBundleRequest(c.Server, clusterID)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetV2ClustersClusterIDCaBundle Gets the CA bundle of a cluster
+//
+// Returns the CA bundle of the cluster, along with its state. Clusters with the same `groupID` share one CA bundle, so the same bundle is returned for each of them.
+//
+// Uploads and removals are applied asynchronously. The response reflects the most recent completed upload or removal, not one that is still in progress. To wait for an upload to complete, poll this endpoint, with a timeout, until the state is `UPLOADED`. To wait for a removal to complete, poll until it returns a 404 status.
+//
+// If an earlier upload failed, the `ERROR` state is returned until a new upload completes. As a result, an `ERROR` state returned right after an upload may refer to the earlier attempt.
+//
+// Corresponds with GET /v2/clusters/{clusterID}/caBundle (the `GetV2ClustersClusterIDCaBundle` operationId).
+func (c *Client) GetV2ClustersClusterIDCaBundle(ctx context.Context, clusterID ClusterID, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetV2ClustersClusterIDCaBundleRequest(c.Server, clusterID)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// PostV2ClustersClusterIDCaBundleWithBody Uploads a CA bundle for a cluster
+//
+// Uploads a PEM-encoded CA bundle that the cluster uses to verify client certificates for mutual TLS (mTLS) connections. Clusters with the same `groupID` share one CA bundle, so the upload applies to all of them.
+//
+// A cluster can have only one CA bundle. If one already exists, the request fails with a 409 status. To replace a bundle, remove the existing one first, wait for the removal to complete, and then upload the new bundle.
+//
+// Don't send another upload or removal while one is in progress. Wait for it to complete first (see `GET /v2/clusters/{clusterID}/caBundle`).
+//
+// The change is applied asynchronously, so it can take a minute for the cluster to pick up the bundle.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /v2/clusters/{clusterID}/caBundle (the `PostV2ClustersClusterIDCaBundle` operationId).
+func (c *Client) PostV2ClustersClusterIDCaBundleWithBody(ctx context.Context, clusterID ClusterID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewPostV2ClustersClusterIDCaBundleRequestWithBody(c.Server, clusterID, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// PostV2ClustersClusterIDCaBundle Uploads a CA bundle for a cluster
+//
+// Uploads a PEM-encoded CA bundle that the cluster uses to verify client certificates for mutual TLS (mTLS) connections. Clusters with the same `groupID` share one CA bundle, so the upload applies to all of them.
+//
+// A cluster can have only one CA bundle. If one already exists, the request fails with a 409 status. To replace a bundle, remove the existing one first, wait for the removal to complete, and then upload the new bundle.
+//
+// Don't send another upload or removal while one is in progress. Wait for it to complete first (see `GET /v2/clusters/{clusterID}/caBundle`).
+//
+// The change is applied asynchronously, so it can take a minute for the cluster to pick up the bundle.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /v2/clusters/{clusterID}/caBundle (the `PostV2ClustersClusterIDCaBundle` operationId).
+func (c *Client) PostV2ClustersClusterIDCaBundle(ctx context.Context, clusterID ClusterID, body PostV2ClustersClusterIDCaBundleJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewPostV2ClustersClusterIDCaBundleRequest(c.Server, clusterID, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // DeleteV2ClustersClusterIDDelegatedEntitiesWithBody Removes entities that the cluster's cloud workload identity can assume
 //
 // Performs the same operation as the cluster group delegated entities DELETE endpoint. Removing entities through this cluster endpoint will update the delegated entities configuration for the entire cluster group. Entities to remove can be specified in the request body, via query parameters, or both (values will be merged and deduplicated).
@@ -11979,6 +12265,23 @@ func (c *Client) PostV2ClustersClusterIDDelegatedEntities(ctx context.Context, c
 // Corresponds with GET /v2/clusters/{clusterID}/identity (the `GetV2ClustersClusterIDIdentity` operationId).
 func (c *Client) GetV2ClustersClusterIDIdentity(ctx context.Context, clusterID ClusterID, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewGetV2ClustersClusterIDIdentityRequest(c.Server, clusterID)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetV2ClustersClusterIDMetrics Gets metrics for a cluster
+//
+// Returns metrics for the specified cluster in the current organization, in [OpenMetrics](https://github.com/OpenObservability/OpenMetrics/blob/main/specification/OpenMetrics.md) compatible format. The returned metrics include metrics for all clusters in the group.
+//
+// Corresponds with GET /v2/clusters/{clusterID}/metrics (the `GetV2ClustersClusterIDMetrics` operationId).
+func (c *Client) GetV2ClustersClusterIDMetrics(ctx context.Context, clusterID ClusterID, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetV2ClustersClusterIDMetricsRequest(c.Server, clusterID)
 	if err != nil {
 		return nil, err
 	}
@@ -12794,11 +13097,92 @@ func (c *Client) GetV2JobsJobIDParameters(ctx context.Context, jobID JobID, reqE
 	return c.Client.Do(req)
 }
 
+// GetV2Organization Gets information about the current organization
+//
+// Returns information about the current organization.
+//
+// Corresponds with GET /v2/organization (the `GetV2Organization` operationId).
+func (c *Client) GetV2Organization(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetV2OrganizationRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetV2OrganizationAccessControls Get access controls for the organization
+//
+// Return all roles granted on the current organization.
+//
+// This route is currently not supported by BYOC.
+//
+// Corresponds with GET /v2/organization/accessControls (the `GetV2OrganizationAccessControls` operationId).
+func (c *Client) GetV2OrganizationAccessControls(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetV2OrganizationAccessControlsRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// PatchV2OrganizationAccessControlsWithBody Grant or revoke access to the organization
+//
+// Grant or revoke roles to users or teams in the current organization.
+//
+// This route is currently not supported by BYOC.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PATCH /v2/organization/accessControls (the `PatchV2OrganizationAccessControls` operationId).
+func (c *Client) PatchV2OrganizationAccessControlsWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewPatchV2OrganizationAccessControlsRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// PatchV2OrganizationAccessControls Grant or revoke access to the organization
+//
+// Grant or revoke roles to users or teams in the current organization.
+//
+// This route is currently not supported by BYOC.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PATCH /v2/organization/accessControls (the `PatchV2OrganizationAccessControls` operationId).
+func (c *Client) PatchV2OrganizationAccessControls(ctx context.Context, body PatchV2OrganizationAccessControlsJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewPatchV2OrganizationAccessControlsRequest(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // GetV2OrganizationsCurrent Gets information about the current organization
 //
-// Returns information about the current authorized user's organization.
+// **Note**: This endpoint is deprecated. Use `GET /v2/organization` instead.
+//
+// Returns information about the current organization.
 //
 // Corresponds with GET /v2/organizations/current (the `GetV2OrganizationsCurrent` operationId).
+// Deprecated: this operation has been marked as deprecated upstream, but no `x-deprecated-reason` was set
 func (c *Client) GetV2OrganizationsCurrent(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewGetV2OrganizationsCurrentRequest(c.Server)
 	if err != nil {
@@ -12811,11 +13195,16 @@ func (c *Client) GetV2OrganizationsCurrent(ctx context.Context, reqEditors ...Re
 	return c.Client.Do(req)
 }
 
-// GetV2OrganizationsOrganizationIDAccessControls Get RBAC access information about the organization
+// GetV2OrganizationsOrganizationIDAccessControls Get access controls for the organization
 //
-// # Return all the roles on the resource type, which include all grants of the given resource
+// **Note**: This endpoint is deprecated. Use `GET /v2/organization/accessControls` instead.
+//
+// Return all roles granted on the current organization.
+//
+// This route is currently not supported by BYOC.
 //
 // Corresponds with GET /v2/organizations/{organizationID}/accessControls (the `GetV2OrganizationsOrganizationIDAccessControls` operationId).
+// Deprecated: this operation has been marked as deprecated upstream, but no `x-deprecated-reason` was set
 func (c *Client) GetV2OrganizationsOrganizationIDAccessControls(ctx context.Context, organizationID OrganizationID, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewGetV2OrganizationsOrganizationIDAccessControlsRequest(c.Server, organizationID)
 	if err != nil {
@@ -12828,13 +13217,18 @@ func (c *Client) GetV2OrganizationsOrganizationIDAccessControls(ctx context.Cont
 	return c.Client.Do(req)
 }
 
-// PatchV2OrganizationsOrganizationIDAccessControlsWithBody Update the RBAC grants on the organization
+// PatchV2OrganizationsOrganizationIDAccessControlsWithBody Grant or revoke access to the organization
 //
-// Grant or revoke grants on roles of the resource.
+// **Note**: This endpoint is deprecated. Use `PATCH /v2/organization/accessControls` instead.
+//
+// Grant or revoke roles to users or teams in the current organization.
+//
+// This route is currently not supported by BYOC.
 //
 // Takes any type of body and a specified content type.
 //
 // Corresponds with PATCH /v2/organizations/{organizationID}/accessControls (the `PatchV2OrganizationsOrganizationIDAccessControls` operationId).
+// Deprecated: this operation has been marked as deprecated upstream, but no `x-deprecated-reason` was set
 func (c *Client) PatchV2OrganizationsOrganizationIDAccessControlsWithBody(ctx context.Context, organizationID OrganizationID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewPatchV2OrganizationsOrganizationIDAccessControlsRequestWithBody(c.Server, organizationID, contentType, body)
 	if err != nil {
@@ -12847,13 +13241,18 @@ func (c *Client) PatchV2OrganizationsOrganizationIDAccessControlsWithBody(ctx co
 	return c.Client.Do(req)
 }
 
-// PatchV2OrganizationsOrganizationIDAccessControls Update the RBAC grants on the organization
+// PatchV2OrganizationsOrganizationIDAccessControls Grant or revoke access to the organization
 //
-// Grant or revoke grants on roles of the resource.
+// **Note**: This endpoint is deprecated. Use `PATCH /v2/organization/accessControls` instead.
+//
+// Grant or revoke roles to users or teams in the current organization.
+//
+// This route is currently not supported by BYOC.
 //
 // Takes a body of the `application/json` content type.
 //
 // Corresponds with PATCH /v2/organizations/{organizationID}/accessControls (the `PatchV2OrganizationsOrganizationIDAccessControls` operationId).
+// Deprecated: this operation has been marked as deprecated upstream, but no `x-deprecated-reason` was set
 func (c *Client) PatchV2OrganizationsOrganizationIDAccessControls(ctx context.Context, organizationID OrganizationID, body PatchV2OrganizationsOrganizationIDAccessControlsJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewPatchV2OrganizationsOrganizationIDAccessControlsRequest(c.Server, organizationID, body)
 	if err != nil {
@@ -12868,9 +13267,12 @@ func (c *Client) PatchV2OrganizationsOrganizationIDAccessControls(ctx context.Co
 
 // GetV2OrganizationsOrganizationIDClustersClusterIDMetrics Gets metrics for a cluster
 //
-// Returns metrics for the specified cluster ID, in [OpenMetrics](https://github.com/OpenObservability/OpenMetrics/blob/main/specification/OpenMetrics.md) compatible format. You must specify the organization ID and cluster ID in the API call. To fetch the organization id use the /v1/organizations/current endpoint.
+// **Note**: This endpoint is deprecated. Use `GET /v2/clusters/{clusterID}/metrics` instead.
+//
+// Returns metrics for the specified cluster in the current organization, in [OpenMetrics](https://github.com/OpenObservability/OpenMetrics/blob/main/specification/OpenMetrics.md) compatible format. The returned metrics include metrics for all clusters in the group.
 //
 // Corresponds with GET /v2/organizations/{organizationID}/clusters/{clusterID}/metrics (the `GetV2OrganizationsOrganizationIDClustersClusterIDMetrics` operationId).
+// Deprecated: this operation has been marked as deprecated upstream, but no `x-deprecated-reason` was set
 func (c *Client) GetV2OrganizationsOrganizationIDClustersClusterIDMetrics(ctx context.Context, organizationID OrganizationID, clusterID ClusterID, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewGetV2OrganizationsOrganizationIDClustersClusterIDMetricsRequest(c.Server, organizationID, clusterID)
 	if err != nil {
@@ -12885,9 +13287,12 @@ func (c *Client) GetV2OrganizationsOrganizationIDClustersClusterIDMetrics(ctx co
 
 // GetV2OrganizationsOrganizationIDWorkspaceGroupsWorkspaceGroupIDMetrics Gets metrics for a workspace group
 //
-// Returns metrics for the specified workspace group ID, in [OpenMetrics](https://github.com/OpenObservability/OpenMetrics/blob/main/specification/OpenMetrics.md) compatible format. You must specify the organization ID and workspace group ID in the API call. To fetch the organization id use the /v1/organizations/current endpoint.
+// **Note**: This endpoint is deprecated. Use `GET /v2/clusters/{clusterID}/metrics` instead.
+//
+// Returns metrics for the specified cluster group in the current organization, in [OpenMetrics](https://github.com/OpenObservability/OpenMetrics/blob/main/specification/OpenMetrics.md) compatible format. The returned metrics include metrics for all clusters in the group.
 //
 // Corresponds with GET /v2/organizations/{organizationID}/workspaceGroups/{workspaceGroupID}/metrics (the `GetV2OrganizationsOrganizationIDWorkspaceGroupsWorkspaceGroupIDMetrics` operationId).
+// Deprecated: this operation has been marked as deprecated upstream, but no `x-deprecated-reason` was set
 func (c *Client) GetV2OrganizationsOrganizationIDWorkspaceGroupsWorkspaceGroupIDMetrics(ctx context.Context, organizationID OrganizationID, workspaceGroupID WorkspaceGroupID, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewGetV2OrganizationsOrganizationIDWorkspaceGroupsWorkspaceGroupIDMetricsRequest(c.Server, organizationID, workspaceGroupID)
 	if err != nil {
@@ -20577,6 +20982,121 @@ func NewPatchV2ClustersClusterIDAccessControlsRequestWithBody(server string, clu
 	return req, nil
 }
 
+// NewDeleteV2ClustersClusterIDCaBundleRequest constructs an http.Request for the DeleteV2ClustersClusterIDCaBundle method
+func NewDeleteV2ClustersClusterIDCaBundleRequest(server string, clusterID ClusterID) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "clusterID", clusterID, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v2/clusters/%s/caBundle", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewGetV2ClustersClusterIDCaBundleRequest constructs an http.Request for the GetV2ClustersClusterIDCaBundle method
+func NewGetV2ClustersClusterIDCaBundleRequest(server string, clusterID ClusterID) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "clusterID", clusterID, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v2/clusters/%s/caBundle", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewPostV2ClustersClusterIDCaBundleRequest calls the generic PostV2ClustersClusterIDCaBundle builder with application/json body
+func NewPostV2ClustersClusterIDCaBundleRequest(server string, clusterID ClusterID, body PostV2ClustersClusterIDCaBundleJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewPostV2ClustersClusterIDCaBundleRequestWithBody(server, clusterID, "application/json", bodyReader)
+}
+
+// NewPostV2ClustersClusterIDCaBundleRequestWithBody constructs an http.Request for the PostV2ClustersClusterIDCaBundle method, with any body, and a specified content type
+func NewPostV2ClustersClusterIDCaBundleRequestWithBody(server string, clusterID ClusterID, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "clusterID", clusterID, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v2/clusters/%s/caBundle", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
 // NewDeleteV2ClustersClusterIDDelegatedEntitiesRequest calls the generic DeleteV2ClustersClusterIDDelegatedEntities builder with application/json body
 func NewDeleteV2ClustersClusterIDDelegatedEntitiesRequest(server string, clusterID ClusterID, params *DeleteV2ClustersClusterIDDelegatedEntitiesParams, body DeleteV2ClustersClusterIDDelegatedEntitiesJSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
@@ -20749,6 +21269,40 @@ func NewGetV2ClustersClusterIDIdentityRequest(server string, clusterID ClusterID
 	}
 
 	operationPath := fmt.Sprintf("/v2/clusters/%s/identity", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewGetV2ClustersClusterIDMetricsRequest constructs an http.Request for the GetV2ClustersClusterIDMetrics method
+func NewGetV2ClustersClusterIDMetricsRequest(server string, clusterID ClusterID) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "clusterID", clusterID, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v2/clusters/%s/metrics", pathParam0)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -22120,6 +22674,100 @@ func NewGetV2JobsJobIDParametersRequest(server string, jobID JobID) (*http.Reque
 	if err != nil {
 		return nil, err
 	}
+
+	return req, nil
+}
+
+// NewGetV2OrganizationRequest constructs an http.Request for the GetV2Organization method
+func NewGetV2OrganizationRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v2/organization")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewGetV2OrganizationAccessControlsRequest constructs an http.Request for the GetV2OrganizationAccessControls method
+func NewGetV2OrganizationAccessControlsRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v2/organization/accessControls")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewPatchV2OrganizationAccessControlsRequest calls the generic PatchV2OrganizationAccessControls builder with application/json body
+func NewPatchV2OrganizationAccessControlsRequest(server string, body PatchV2OrganizationAccessControlsJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewPatchV2OrganizationAccessControlsRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewPatchV2OrganizationAccessControlsRequestWithBody constructs an http.Request for the PatchV2OrganizationAccessControls method, with any body, and a specified content type
+func NewPatchV2OrganizationAccessControlsRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v2/organization/accessControls")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPatch, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
 
 	return req, nil
 }
@@ -23822,6 +24470,42 @@ func NewGetV2UsersRequest(server string, params *GetV2UsersParams) (*http.Reques
 
 		}
 
+		if params.Limit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Cursor != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "cursor", *params.Cursor, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.UserKind != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "userKind", *params.UserKind, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
 		if params.Fields != nil {
 
 			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "fields", *params.Fields, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
@@ -24192,8 +24876,9 @@ type ClientWithResponsesInterface interface {
 	// There are no dedicated list or get endpoints for cloud principals. To query
 	// existing cloud principals, use the Users endpoints:
 	//
-	// - **List**: `GET /v1/users` returns every member of the organization. Filter the
-	//   results to the entries where `userKind` is `CloudPrincipal`.
+	// - **List**: `GET /v1/users?userKind=CloudPrincipal` returns one page of at most 1000 cloud principals.
+	//   The state service applies `userKind` before the page is cut. Repeat the call with `cursor` set to
+	//   the `X-Next-Cursor` response header until that header is absent.
 	// - **Get**: `GET /v1/users/{userID}` returns a single cloud principal, where `userID`
 	//   is the `cloudPrincipalID` returned when the cloud principal was created.
 	//
@@ -24212,8 +24897,9 @@ type ClientWithResponsesInterface interface {
 	// There are no dedicated list or get endpoints for cloud principals. To query
 	// existing cloud principals, use the Users endpoints:
 	//
-	// - **List**: `GET /v1/users` returns every member of the organization. Filter the
-	//   results to the entries where `userKind` is `CloudPrincipal`.
+	// - **List**: `GET /v1/users?userKind=CloudPrincipal` returns one page of at most 1000 cloud principals.
+	//   The state service applies `userKind` before the page is cut. Repeat the call with `cursor` set to
+	//   the `X-Next-Cursor` response header until that header is absent.
 	// - **Get**: `GET /v1/users/{userID}` returns a single cloud principal, where `userID`
 	//   is the `cloudPrincipalID` returned when the cloud principal was created.
 	//
@@ -25760,7 +26446,7 @@ type ClientWithResponsesInterface interface {
 	//
 	// Returns the access-control template for the given resource type in the current organization.
 	// Templates define the default direct grants applied when a cluster or database is created.
-	// Requires the RBACRoleV2 feature flag. Available to all organization members.
+	// Available to all organization members when this API is enabled for the organization.
 	// `resourceType` must be `Cluster` or `Database`.
 	//
 	// This route is currently not supported by BYOC.
@@ -25773,7 +26459,7 @@ type ClientWithResponsesInterface interface {
 	// PatchV2AccessControlTemplatesResourceTypeWithBodyWithResponse Updates default grants for new clusters or databases
 	//
 	// Grants and/or revokes roles on the access-control template for the given resource type.
-	// Requires the RBACRoleV2 feature flag and OrganizationControlAccess permission.
+	// Requires OrganizationControlAccess permission and that this API is enabled for the organization.
 	// `resourceType` must be `Cluster` or `Database`.
 	//
 	// This route is currently not supported by BYOC.
@@ -25786,7 +26472,7 @@ type ClientWithResponsesInterface interface {
 	// PatchV2AccessControlTemplatesResourceTypeWithResponse Updates default grants for new clusters or databases
 	//
 	// Grants and/or revokes roles on the access-control template for the given resource type.
-	// Requires the RBACRoleV2 feature flag and OrganizationControlAccess permission.
+	// Requires OrganizationControlAccess permission and that this API is enabled for the organization.
 	// `resourceType` must be `Cluster` or `Database`.
 	//
 	// This route is currently not supported by BYOC.
@@ -26040,6 +26726,60 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with PATCH /v2/clusters/{clusterID}/accessControls (the `PatchV2ClustersClusterIDAccessControls` operationId).
 	PatchV2ClustersClusterIDAccessControlsWithResponse(ctx context.Context, clusterID ClusterID, body PatchV2ClustersClusterIDAccessControlsJSONRequestBody, reqEditors ...RequestEditorFn) (*PatchV2ClustersClusterIDAccessControlsResponse, error)
 
+	// DeleteV2ClustersClusterIDCaBundleWithResponse Removes the CA bundle of a cluster
+	//
+	// Removes the CA bundle of the cluster. Clusters with the same `groupID` share one CA bundle, so the removal applies to all of them. If the cluster has no CA bundle, the request succeeds and does nothing. This includes the case where the most recent upload failed: the `ERROR` state remains until a new upload completes.
+	//
+	// The change is applied asynchronously, so wait for the removal to complete before uploading a new bundle. Don't send another upload or removal while one is in progress.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /v2/clusters/{clusterID}/caBundle (the `DeleteV2ClustersClusterIDCaBundle` operationId).
+	DeleteV2ClustersClusterIDCaBundleWithResponse(ctx context.Context, clusterID ClusterID, reqEditors ...RequestEditorFn) (*DeleteV2ClustersClusterIDCaBundleResponse, error)
+
+	// GetV2ClustersClusterIDCaBundleWithResponse Gets the CA bundle of a cluster
+	//
+	// Returns the CA bundle of the cluster, along with its state. Clusters with the same `groupID` share one CA bundle, so the same bundle is returned for each of them.
+	//
+	// Uploads and removals are applied asynchronously. The response reflects the most recent completed upload or removal, not one that is still in progress. To wait for an upload to complete, poll this endpoint, with a timeout, until the state is `UPLOADED`. To wait for a removal to complete, poll until it returns a 404 status.
+	//
+	// If an earlier upload failed, the `ERROR` state is returned until a new upload completes. As a result, an `ERROR` state returned right after an upload may refer to the earlier attempt.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /v2/clusters/{clusterID}/caBundle (the `GetV2ClustersClusterIDCaBundle` operationId).
+	GetV2ClustersClusterIDCaBundleWithResponse(ctx context.Context, clusterID ClusterID, reqEditors ...RequestEditorFn) (*GetV2ClustersClusterIDCaBundleResponse, error)
+
+	// PostV2ClustersClusterIDCaBundleWithBodyWithResponse Uploads a CA bundle for a cluster
+	//
+	// Uploads a PEM-encoded CA bundle that the cluster uses to verify client certificates for mutual TLS (mTLS) connections. Clusters with the same `groupID` share one CA bundle, so the upload applies to all of them.
+	//
+	// A cluster can have only one CA bundle. If one already exists, the request fails with a 409 status. To replace a bundle, remove the existing one first, wait for the removal to complete, and then upload the new bundle.
+	//
+	// Don't send another upload or removal while one is in progress. Wait for it to complete first (see `GET /v2/clusters/{clusterID}/caBundle`).
+	//
+	// The change is applied asynchronously, so it can take a minute for the cluster to pick up the bundle.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v2/clusters/{clusterID}/caBundle (the `PostV2ClustersClusterIDCaBundle` operationId).
+	PostV2ClustersClusterIDCaBundleWithBodyWithResponse(ctx context.Context, clusterID ClusterID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PostV2ClustersClusterIDCaBundleResponse, error)
+
+	// PostV2ClustersClusterIDCaBundleWithResponse Uploads a CA bundle for a cluster
+	//
+	// Uploads a PEM-encoded CA bundle that the cluster uses to verify client certificates for mutual TLS (mTLS) connections. Clusters with the same `groupID` share one CA bundle, so the upload applies to all of them.
+	//
+	// A cluster can have only one CA bundle. If one already exists, the request fails with a 409 status. To replace a bundle, remove the existing one first, wait for the removal to complete, and then upload the new bundle.
+	//
+	// Don't send another upload or removal while one is in progress. Wait for it to complete first (see `GET /v2/clusters/{clusterID}/caBundle`).
+	//
+	// The change is applied asynchronously, so it can take a minute for the cluster to pick up the bundle.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v2/clusters/{clusterID}/caBundle (the `PostV2ClustersClusterIDCaBundle` operationId).
+	PostV2ClustersClusterIDCaBundleWithResponse(ctx context.Context, clusterID ClusterID, body PostV2ClustersClusterIDCaBundleJSONRequestBody, reqEditors ...RequestEditorFn) (*PostV2ClustersClusterIDCaBundleResponse, error)
+
 	// DeleteV2ClustersClusterIDDelegatedEntitiesWithBodyWithResponse Removes entities that the cluster's cloud workload identity can assume
 	//
 	// Performs the same operation as the cluster group delegated entities DELETE endpoint. Removing entities through this cluster endpoint will update the delegated entities configuration for the entire cluster group. Entities to remove can be specified in the request body, via query parameters, or both (values will be merged and deduplicated).
@@ -26093,6 +26833,15 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with GET /v2/clusters/{clusterID}/identity (the `GetV2ClustersClusterIDIdentity` operationId).
 	GetV2ClustersClusterIDIdentityWithResponse(ctx context.Context, clusterID ClusterID, reqEditors ...RequestEditorFn) (*GetV2ClustersClusterIDIdentityResponse, error)
+
+	// GetV2ClustersClusterIDMetricsWithResponse Gets metrics for a cluster
+	//
+	// Returns metrics for the specified cluster in the current organization, in [OpenMetrics](https://github.com/OpenObservability/OpenMetrics/blob/main/specification/OpenMetrics.md) compatible format. The returned metrics include metrics for all clusters in the group.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /v2/clusters/{clusterID}/metrics (the `GetV2ClustersClusterIDMetrics` operationId).
+	GetV2ClustersClusterIDMetricsWithResponse(ctx context.Context, clusterID ClusterID, reqEditors ...RequestEditorFn) (*GetV2ClustersClusterIDMetricsResponse, error)
 
 	// GetV2ClustersClusterIDPrivateConnectionsWithResponse Gets private connection information for a cluster
 	//
@@ -26571,58 +27320,130 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with GET /v2/jobs/{jobID}/parameters (the `GetV2JobsJobIDParameters` operationId).
 	GetV2JobsJobIDParametersWithResponse(ctx context.Context, jobID JobID, reqEditors ...RequestEditorFn) (*GetV2JobsJobIDParametersResponse, error)
 
+	// GetV2OrganizationWithResponse Gets information about the current organization
+	//
+	// Returns information about the current organization.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /v2/organization (the `GetV2Organization` operationId).
+	GetV2OrganizationWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetV2OrganizationResponse, error)
+
+	// GetV2OrganizationAccessControlsWithResponse Get access controls for the organization
+	//
+	// Return all roles granted on the current organization.
+	//
+	// This route is currently not supported by BYOC.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /v2/organization/accessControls (the `GetV2OrganizationAccessControls` operationId).
+	GetV2OrganizationAccessControlsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetV2OrganizationAccessControlsResponse, error)
+
+	// PatchV2OrganizationAccessControlsWithBodyWithResponse Grant or revoke access to the organization
+	//
+	// Grant or revoke roles to users or teams in the current organization.
+	//
+	// This route is currently not supported by BYOC.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PATCH /v2/organization/accessControls (the `PatchV2OrganizationAccessControls` operationId).
+	PatchV2OrganizationAccessControlsWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PatchV2OrganizationAccessControlsResponse, error)
+
+	// PatchV2OrganizationAccessControlsWithResponse Grant or revoke access to the organization
+	//
+	// Grant or revoke roles to users or teams in the current organization.
+	//
+	// This route is currently not supported by BYOC.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PATCH /v2/organization/accessControls (the `PatchV2OrganizationAccessControls` operationId).
+	PatchV2OrganizationAccessControlsWithResponse(ctx context.Context, body PatchV2OrganizationAccessControlsJSONRequestBody, reqEditors ...RequestEditorFn) (*PatchV2OrganizationAccessControlsResponse, error)
+
 	// GetV2OrganizationsCurrentWithResponse Gets information about the current organization
 	//
-	// Returns information about the current authorized user's organization.
+	// **Note**: This endpoint is deprecated. Use `GET /v2/organization` instead.
+	//
+	// Returns information about the current organization.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with GET /v2/organizations/current (the `GetV2OrganizationsCurrent` operationId).
+	//
+	// Deprecated: this operation has been marked as deprecated upstream, but no `x-deprecated-reason` was set
 	GetV2OrganizationsCurrentWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetV2OrganizationsCurrentResponse, error)
 
-	// GetV2OrganizationsOrganizationIDAccessControlsWithResponse Get RBAC access information about the organization
+	// GetV2OrganizationsOrganizationIDAccessControlsWithResponse Get access controls for the organization
 	//
-	// Return all the roles on the resource type, which include all grants of the given resource
+	// **Note**: This endpoint is deprecated. Use `GET /v2/organization/accessControls` instead.
+	//
+	// Return all roles granted on the current organization.
+	//
+	// This route is currently not supported by BYOC.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with GET /v2/organizations/{organizationID}/accessControls (the `GetV2OrganizationsOrganizationIDAccessControls` operationId).
+	//
+	// Deprecated: this operation has been marked as deprecated upstream, but no `x-deprecated-reason` was set
 	GetV2OrganizationsOrganizationIDAccessControlsWithResponse(ctx context.Context, organizationID OrganizationID, reqEditors ...RequestEditorFn) (*GetV2OrganizationsOrganizationIDAccessControlsResponse, error)
 
-	// PatchV2OrganizationsOrganizationIDAccessControlsWithBodyWithResponse Update the RBAC grants on the organization
+	// PatchV2OrganizationsOrganizationIDAccessControlsWithBodyWithResponse Grant or revoke access to the organization
 	//
-	// Grant or revoke grants on roles of the resource.
+	// **Note**: This endpoint is deprecated. Use `PATCH /v2/organization/accessControls` instead.
+	//
+	// Grant or revoke roles to users or teams in the current organization.
+	//
+	// This route is currently not supported by BYOC.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with PATCH /v2/organizations/{organizationID}/accessControls (the `PatchV2OrganizationsOrganizationIDAccessControls` operationId).
+	//
+	// Deprecated: this operation has been marked as deprecated upstream, but no `x-deprecated-reason` was set
 	PatchV2OrganizationsOrganizationIDAccessControlsWithBodyWithResponse(ctx context.Context, organizationID OrganizationID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PatchV2OrganizationsOrganizationIDAccessControlsResponse, error)
 
-	// PatchV2OrganizationsOrganizationIDAccessControlsWithResponse Update the RBAC grants on the organization
+	// PatchV2OrganizationsOrganizationIDAccessControlsWithResponse Grant or revoke access to the organization
 	//
-	// Grant or revoke grants on roles of the resource.
+	// **Note**: This endpoint is deprecated. Use `PATCH /v2/organization/accessControls` instead.
+	//
+	// Grant or revoke roles to users or teams in the current organization.
+	//
+	// This route is currently not supported by BYOC.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with PATCH /v2/organizations/{organizationID}/accessControls (the `PatchV2OrganizationsOrganizationIDAccessControls` operationId).
+	//
+	// Deprecated: this operation has been marked as deprecated upstream, but no `x-deprecated-reason` was set
 	PatchV2OrganizationsOrganizationIDAccessControlsWithResponse(ctx context.Context, organizationID OrganizationID, body PatchV2OrganizationsOrganizationIDAccessControlsJSONRequestBody, reqEditors ...RequestEditorFn) (*PatchV2OrganizationsOrganizationIDAccessControlsResponse, error)
 
 	// GetV2OrganizationsOrganizationIDClustersClusterIDMetricsWithResponse Gets metrics for a cluster
 	//
-	// Returns metrics for the specified cluster ID, in [OpenMetrics](https://github.com/OpenObservability/OpenMetrics/blob/main/specification/OpenMetrics.md) compatible format. You must specify the organization ID and cluster ID in the API call. To fetch the organization id use the /v1/organizations/current endpoint.
+	// **Note**: This endpoint is deprecated. Use `GET /v2/clusters/{clusterID}/metrics` instead.
+	//
+	// Returns metrics for the specified cluster in the current organization, in [OpenMetrics](https://github.com/OpenObservability/OpenMetrics/blob/main/specification/OpenMetrics.md) compatible format. The returned metrics include metrics for all clusters in the group.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with GET /v2/organizations/{organizationID}/clusters/{clusterID}/metrics (the `GetV2OrganizationsOrganizationIDClustersClusterIDMetrics` operationId).
+	//
+	// Deprecated: this operation has been marked as deprecated upstream, but no `x-deprecated-reason` was set
 	GetV2OrganizationsOrganizationIDClustersClusterIDMetricsWithResponse(ctx context.Context, organizationID OrganizationID, clusterID ClusterID, reqEditors ...RequestEditorFn) (*GetV2OrganizationsOrganizationIDClustersClusterIDMetricsResponse, error)
 
 	// GetV2OrganizationsOrganizationIDWorkspaceGroupsWorkspaceGroupIDMetricsWithResponse Gets metrics for a workspace group
 	//
-	// Returns metrics for the specified workspace group ID, in [OpenMetrics](https://github.com/OpenObservability/OpenMetrics/blob/main/specification/OpenMetrics.md) compatible format. You must specify the organization ID and workspace group ID in the API call. To fetch the organization id use the /v1/organizations/current endpoint.
+	// **Note**: This endpoint is deprecated. Use `GET /v2/clusters/{clusterID}/metrics` instead.
+	//
+	// Returns metrics for the specified cluster group in the current organization, in [OpenMetrics](https://github.com/OpenObservability/OpenMetrics/blob/main/specification/OpenMetrics.md) compatible format. The returned metrics include metrics for all clusters in the group.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with GET /v2/organizations/{organizationID}/workspaceGroups/{workspaceGroupID}/metrics (the `GetV2OrganizationsOrganizationIDWorkspaceGroupsWorkspaceGroupIDMetrics` operationId).
+	//
+	// Deprecated: this operation has been marked as deprecated upstream, but no `x-deprecated-reason` was set
 	GetV2OrganizationsOrganizationIDWorkspaceGroupsWorkspaceGroupIDMetricsWithResponse(ctx context.Context, organizationID OrganizationID, workspaceGroupID WorkspaceGroupID, reqEditors ...RequestEditorFn) (*GetV2OrganizationsOrganizationIDWorkspaceGroupsWorkspaceGroupIDMetricsResponse, error)
 
 	// PostV2PrivateConnectionsWithBodyWithResponse Creates a new private connection
@@ -33043,6 +33864,128 @@ func (r PatchV2ClustersClusterIDAccessControlsResponse) ContentType() string {
 	return ""
 }
 
+type DeleteV2ClustersClusterIDCaBundleResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+}
+
+// GetBody returns the raw response body bytes
+func (r DeleteV2ClustersClusterIDCaBundleResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r DeleteV2ClustersClusterIDCaBundleResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r DeleteV2ClustersClusterIDCaBundleResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r DeleteV2ClustersClusterIDCaBundleResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetV2ClustersClusterIDCaBundleResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *CABundle
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetV2ClustersClusterIDCaBundleResponse) GetJSON200() *CABundle {
+	return r.JSON200
+}
+
+// GetBody returns the raw response body bytes
+func (r GetV2ClustersClusterIDCaBundleResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetV2ClustersClusterIDCaBundleResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetV2ClustersClusterIDCaBundleResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetV2ClustersClusterIDCaBundleResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type PostV2ClustersClusterIDCaBundleResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *struct {
+		// ClusterID The ID of the cluster the CA bundle was uploaded for
+		ClusterID openapi_types.UUID `json:"clusterID"`
+	}
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r PostV2ClustersClusterIDCaBundleResponse) GetJSON200() *struct {
+	// ClusterID The ID of the cluster the CA bundle was uploaded for
+	ClusterID openapi_types.UUID `json:"clusterID"`
+} {
+	return r.JSON200
+}
+
+// GetBody returns the raw response body bytes
+func (r PostV2ClustersClusterIDCaBundleResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r PostV2ClustersClusterIDCaBundleResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r PostV2ClustersClusterIDCaBundleResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r PostV2ClustersClusterIDCaBundleResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type DeleteV2ClustersClusterIDDelegatedEntitiesResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -33207,6 +34150,40 @@ func (r GetV2ClustersClusterIDIdentityResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r GetV2ClustersClusterIDIdentityResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetV2ClustersClusterIDMetricsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+}
+
+// GetBody returns the raw response body bytes
+func (r GetV2ClustersClusterIDMetricsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetV2ClustersClusterIDMetricsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetV2ClustersClusterIDMetricsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetV2ClustersClusterIDMetricsResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -34526,6 +35503,122 @@ func (r GetV2JobsJobIDParametersResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r GetV2JobsJobIDParametersResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetV2OrganizationResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Organization
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetV2OrganizationResponse) GetJSON200() *Organization {
+	return r.JSON200
+}
+
+// GetBody returns the raw response body bytes
+func (r GetV2OrganizationResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetV2OrganizationResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetV2OrganizationResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetV2OrganizationResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetV2OrganizationAccessControlsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *[]ResourceRole
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetV2OrganizationAccessControlsResponse) GetJSON200() *[]ResourceRole {
+	return r.JSON200
+}
+
+// GetBody returns the raw response body bytes
+func (r GetV2OrganizationAccessControlsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetV2OrganizationAccessControlsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetV2OrganizationAccessControlsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetV2OrganizationAccessControlsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type PatchV2OrganizationAccessControlsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+}
+
+// GetBody returns the raw response body bytes
+func (r PatchV2OrganizationAccessControlsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r PatchV2OrganizationAccessControlsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r PatchV2OrganizationAccessControlsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r PatchV2OrganizationAccessControlsResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -36130,11 +37223,18 @@ func (r GetV2TeamsTeamIDIdentityRolesResponse) ContentType() string {
 	return ""
 }
 
+// GetV2UsersResponse200Headers the declared response headers of an HTTP 200 response for GetV2Users
+type GetV2UsersResponse200Headers struct {
+	XNextCursor *string
+}
+
 type GetV2UsersResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
 	// JSON200 the response for an HTTP 200 `application/json` response
 	JSON200 *[]User
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *GetV2UsersResponse200Headers
 }
 
 // GetJSON200 returns the response for an HTTP 200 `application/json` response
@@ -36447,8 +37547,9 @@ func (c *ClientWithResponses) PostV1BillingUsageSimulateWithResponse(ctx context
 // There are no dedicated list or get endpoints for cloud principals. To query
 // existing cloud principals, use the Users endpoints:
 //
-//   - **List**: `GET /v1/users` returns every member of the organization. Filter the
-//     results to the entries where `userKind` is `CloudPrincipal`.
+//   - **List**: `GET /v1/users?userKind=CloudPrincipal` returns one page of at most 1000 cloud principals.
+//     The state service applies `userKind` before the page is cut. Repeat the call with `cursor` set to
+//     the `X-Next-Cursor` response header until that header is absent.
 //   - **Get**: `GET /v1/users/{userID}` returns a single cloud principal, where `userID`
 //     is the `cloudPrincipalID` returned when the cloud principal was created.
 //
@@ -36473,8 +37574,9 @@ func (c *ClientWithResponses) PostV1CloudPrincipalsWithBodyWithResponse(ctx cont
 // There are no dedicated list or get endpoints for cloud principals. To query
 // existing cloud principals, use the Users endpoints:
 //
-//   - **List**: `GET /v1/users` returns every member of the organization. Filter the
-//     results to the entries where `userKind` is `CloudPrincipal`.
+//   - **List**: `GET /v1/users?userKind=CloudPrincipal` returns one page of at most 1000 cloud principals.
+//     The state service applies `userKind` before the page is cut. Repeat the call with `cursor` set to
+//     the `X-Next-Cursor` response header until that header is absent.
 //   - **Get**: `GET /v1/users/{userID}` returns a single cloud principal, where `userID`
 //     is the `cloudPrincipalID` returned when the cloud principal was created.
 //
@@ -38945,7 +40047,7 @@ func (c *ClientWithResponses) PostV1WorkspacesWorkspaceIDSuspendWithResponse(ctx
 //
 // Returns the access-control template for the given resource type in the current organization.
 // Templates define the default direct grants applied when a cluster or database is created.
-// Requires the RBACRoleV2 feature flag. Available to all organization members.
+// Available to all organization members when this API is enabled for the organization.
 // `resourceType` must be `Cluster` or `Database`.
 //
 // This route is currently not supported by BYOC.
@@ -38964,7 +40066,7 @@ func (c *ClientWithResponses) GetV2AccessControlTemplatesResourceTypeWithRespons
 // PatchV2AccessControlTemplatesResourceTypeWithBodyWithResponse Updates default grants for new clusters or databases
 //
 // Grants and/or revokes roles on the access-control template for the given resource type.
-// Requires the RBACRoleV2 feature flag and OrganizationControlAccess permission.
+// Requires OrganizationControlAccess permission and that this API is enabled for the organization.
 // `resourceType` must be `Cluster` or `Database`.
 //
 // This route is currently not supported by BYOC.
@@ -38983,7 +40085,7 @@ func (c *ClientWithResponses) PatchV2AccessControlTemplatesResourceTypeWithBodyW
 // PatchV2AccessControlTemplatesResourceTypeWithResponse Updates default grants for new clusters or databases
 //
 // Grants and/or revokes roles on the access-control template for the given resource type.
-// Requires the RBACRoleV2 feature flag and OrganizationControlAccess permission.
+// Requires OrganizationControlAccess permission and that this API is enabled for the organization.
 // `resourceType` must be `Cluster` or `Database`.
 //
 // This route is currently not supported by BYOC.
@@ -39363,6 +40465,84 @@ func (c *ClientWithResponses) PatchV2ClustersClusterIDAccessControlsWithResponse
 	return ParsePatchV2ClustersClusterIDAccessControlsResponse(rsp)
 }
 
+// DeleteV2ClustersClusterIDCaBundleWithResponse Removes the CA bundle of a cluster
+//
+// Removes the CA bundle of the cluster. Clusters with the same `groupID` share one CA bundle, so the removal applies to all of them. If the cluster has no CA bundle, the request succeeds and does nothing. This includes the case where the most recent upload failed: the `ERROR` state remains until a new upload completes.
+//
+// The change is applied asynchronously, so wait for the removal to complete before uploading a new bundle. Don't send another upload or removal while one is in progress.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /v2/clusters/{clusterID}/caBundle (the `DeleteV2ClustersClusterIDCaBundle` operationId).
+func (c *ClientWithResponses) DeleteV2ClustersClusterIDCaBundleWithResponse(ctx context.Context, clusterID ClusterID, reqEditors ...RequestEditorFn) (*DeleteV2ClustersClusterIDCaBundleResponse, error) {
+	rsp, err := c.DeleteV2ClustersClusterIDCaBundle(ctx, clusterID, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDeleteV2ClustersClusterIDCaBundleResponse(rsp)
+}
+
+// GetV2ClustersClusterIDCaBundleWithResponse Gets the CA bundle of a cluster
+//
+// Returns the CA bundle of the cluster, along with its state. Clusters with the same `groupID` share one CA bundle, so the same bundle is returned for each of them.
+//
+// Uploads and removals are applied asynchronously. The response reflects the most recent completed upload or removal, not one that is still in progress. To wait for an upload to complete, poll this endpoint, with a timeout, until the state is `UPLOADED`. To wait for a removal to complete, poll until it returns a 404 status.
+//
+// If an earlier upload failed, the `ERROR` state is returned until a new upload completes. As a result, an `ERROR` state returned right after an upload may refer to the earlier attempt.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /v2/clusters/{clusterID}/caBundle (the `GetV2ClustersClusterIDCaBundle` operationId).
+func (c *ClientWithResponses) GetV2ClustersClusterIDCaBundleWithResponse(ctx context.Context, clusterID ClusterID, reqEditors ...RequestEditorFn) (*GetV2ClustersClusterIDCaBundleResponse, error) {
+	rsp, err := c.GetV2ClustersClusterIDCaBundle(ctx, clusterID, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetV2ClustersClusterIDCaBundleResponse(rsp)
+}
+
+// PostV2ClustersClusterIDCaBundleWithBodyWithResponse Uploads a CA bundle for a cluster
+//
+// Uploads a PEM-encoded CA bundle that the cluster uses to verify client certificates for mutual TLS (mTLS) connections. Clusters with the same `groupID` share one CA bundle, so the upload applies to all of them.
+//
+// A cluster can have only one CA bundle. If one already exists, the request fails with a 409 status. To replace a bundle, remove the existing one first, wait for the removal to complete, and then upload the new bundle.
+//
+// Don't send another upload or removal while one is in progress. Wait for it to complete first (see `GET /v2/clusters/{clusterID}/caBundle`).
+//
+// The change is applied asynchronously, so it can take a minute for the cluster to pick up the bundle.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v2/clusters/{clusterID}/caBundle (the `PostV2ClustersClusterIDCaBundle` operationId).
+func (c *ClientWithResponses) PostV2ClustersClusterIDCaBundleWithBodyWithResponse(ctx context.Context, clusterID ClusterID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PostV2ClustersClusterIDCaBundleResponse, error) {
+	rsp, err := c.PostV2ClustersClusterIDCaBundleWithBody(ctx, clusterID, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParsePostV2ClustersClusterIDCaBundleResponse(rsp)
+}
+
+// PostV2ClustersClusterIDCaBundleWithResponse Uploads a CA bundle for a cluster
+//
+// Uploads a PEM-encoded CA bundle that the cluster uses to verify client certificates for mutual TLS (mTLS) connections. Clusters with the same `groupID` share one CA bundle, so the upload applies to all of them.
+//
+// A cluster can have only one CA bundle. If one already exists, the request fails with a 409 status. To replace a bundle, remove the existing one first, wait for the removal to complete, and then upload the new bundle.
+//
+// Don't send another upload or removal while one is in progress. Wait for it to complete first (see `GET /v2/clusters/{clusterID}/caBundle`).
+//
+// The change is applied asynchronously, so it can take a minute for the cluster to pick up the bundle.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v2/clusters/{clusterID}/caBundle (the `PostV2ClustersClusterIDCaBundle` operationId).
+func (c *ClientWithResponses) PostV2ClustersClusterIDCaBundleWithResponse(ctx context.Context, clusterID ClusterID, body PostV2ClustersClusterIDCaBundleJSONRequestBody, reqEditors ...RequestEditorFn) (*PostV2ClustersClusterIDCaBundleResponse, error) {
+	rsp, err := c.PostV2ClustersClusterIDCaBundle(ctx, clusterID, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParsePostV2ClustersClusterIDCaBundleResponse(rsp)
+}
+
 // DeleteV2ClustersClusterIDDelegatedEntitiesWithBodyWithResponse Removes entities that the cluster's cloud workload identity can assume
 //
 // Performs the same operation as the cluster group delegated entities DELETE endpoint. Removing entities through this cluster endpoint will update the delegated entities configuration for the entire cluster group. Entities to remove can be specified in the request body, via query parameters, or both (values will be merged and deduplicated).
@@ -39451,6 +40631,21 @@ func (c *ClientWithResponses) GetV2ClustersClusterIDIdentityWithResponse(ctx con
 		return nil, err
 	}
 	return ParseGetV2ClustersClusterIDIdentityResponse(rsp)
+}
+
+// GetV2ClustersClusterIDMetricsWithResponse Gets metrics for a cluster
+//
+// Returns metrics for the specified cluster in the current organization, in [OpenMetrics](https://github.com/OpenObservability/OpenMetrics/blob/main/specification/OpenMetrics.md) compatible format. The returned metrics include metrics for all clusters in the group.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /v2/clusters/{clusterID}/metrics (the `GetV2ClustersClusterIDMetrics` operationId).
+func (c *ClientWithResponses) GetV2ClustersClusterIDMetricsWithResponse(ctx context.Context, clusterID ClusterID, reqEditors ...RequestEditorFn) (*GetV2ClustersClusterIDMetricsResponse, error) {
+	rsp, err := c.GetV2ClustersClusterIDMetrics(ctx, clusterID, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetV2ClustersClusterIDMetricsResponse(rsp)
 }
 
 // GetV2ClustersClusterIDPrivateConnectionsWithResponse Gets private connection information for a cluster
@@ -40152,13 +41347,83 @@ func (c *ClientWithResponses) GetV2JobsJobIDParametersWithResponse(ctx context.C
 	return ParseGetV2JobsJobIDParametersResponse(rsp)
 }
 
+// GetV2OrganizationWithResponse Gets information about the current organization
+//
+// Returns information about the current organization.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /v2/organization (the `GetV2Organization` operationId).
+func (c *ClientWithResponses) GetV2OrganizationWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetV2OrganizationResponse, error) {
+	rsp, err := c.GetV2Organization(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetV2OrganizationResponse(rsp)
+}
+
+// GetV2OrganizationAccessControlsWithResponse Get access controls for the organization
+//
+// Return all roles granted on the current organization.
+//
+// This route is currently not supported by BYOC.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /v2/organization/accessControls (the `GetV2OrganizationAccessControls` operationId).
+func (c *ClientWithResponses) GetV2OrganizationAccessControlsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetV2OrganizationAccessControlsResponse, error) {
+	rsp, err := c.GetV2OrganizationAccessControls(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetV2OrganizationAccessControlsResponse(rsp)
+}
+
+// PatchV2OrganizationAccessControlsWithBodyWithResponse Grant or revoke access to the organization
+//
+// Grant or revoke roles to users or teams in the current organization.
+//
+// This route is currently not supported by BYOC.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PATCH /v2/organization/accessControls (the `PatchV2OrganizationAccessControls` operationId).
+func (c *ClientWithResponses) PatchV2OrganizationAccessControlsWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PatchV2OrganizationAccessControlsResponse, error) {
+	rsp, err := c.PatchV2OrganizationAccessControlsWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParsePatchV2OrganizationAccessControlsResponse(rsp)
+}
+
+// PatchV2OrganizationAccessControlsWithResponse Grant or revoke access to the organization
+//
+// Grant or revoke roles to users or teams in the current organization.
+//
+// This route is currently not supported by BYOC.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PATCH /v2/organization/accessControls (the `PatchV2OrganizationAccessControls` operationId).
+func (c *ClientWithResponses) PatchV2OrganizationAccessControlsWithResponse(ctx context.Context, body PatchV2OrganizationAccessControlsJSONRequestBody, reqEditors ...RequestEditorFn) (*PatchV2OrganizationAccessControlsResponse, error) {
+	rsp, err := c.PatchV2OrganizationAccessControls(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParsePatchV2OrganizationAccessControlsResponse(rsp)
+}
+
 // GetV2OrganizationsCurrentWithResponse Gets information about the current organization
 //
-// Returns information about the current authorized user's organization.
+// **Note**: This endpoint is deprecated. Use `GET /v2/organization` instead.
+//
+// Returns information about the current organization.
 //
 // Returns a wrapper object for the known response body format(s).
 //
 // Corresponds with GET /v2/organizations/current (the `GetV2OrganizationsCurrent` operationId).
+//
+// Deprecated: this operation has been marked as deprecated upstream, but no `x-deprecated-reason` was set
 func (c *ClientWithResponses) GetV2OrganizationsCurrentWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetV2OrganizationsCurrentResponse, error) {
 	rsp, err := c.GetV2OrganizationsCurrent(ctx, reqEditors...)
 	if err != nil {
@@ -40167,13 +41432,19 @@ func (c *ClientWithResponses) GetV2OrganizationsCurrentWithResponse(ctx context.
 	return ParseGetV2OrganizationsCurrentResponse(rsp)
 }
 
-// GetV2OrganizationsOrganizationIDAccessControlsWithResponse Get RBAC access information about the organization
+// GetV2OrganizationsOrganizationIDAccessControlsWithResponse Get access controls for the organization
 //
-// # Return all the roles on the resource type, which include all grants of the given resource
+// **Note**: This endpoint is deprecated. Use `GET /v2/organization/accessControls` instead.
+//
+// Return all roles granted on the current organization.
+//
+// This route is currently not supported by BYOC.
 //
 // Returns a wrapper object for the known response body format(s).
 //
 // Corresponds with GET /v2/organizations/{organizationID}/accessControls (the `GetV2OrganizationsOrganizationIDAccessControls` operationId).
+//
+// Deprecated: this operation has been marked as deprecated upstream, but no `x-deprecated-reason` was set
 func (c *ClientWithResponses) GetV2OrganizationsOrganizationIDAccessControlsWithResponse(ctx context.Context, organizationID OrganizationID, reqEditors ...RequestEditorFn) (*GetV2OrganizationsOrganizationIDAccessControlsResponse, error) {
 	rsp, err := c.GetV2OrganizationsOrganizationIDAccessControls(ctx, organizationID, reqEditors...)
 	if err != nil {
@@ -40182,13 +41453,19 @@ func (c *ClientWithResponses) GetV2OrganizationsOrganizationIDAccessControlsWith
 	return ParseGetV2OrganizationsOrganizationIDAccessControlsResponse(rsp)
 }
 
-// PatchV2OrganizationsOrganizationIDAccessControlsWithBodyWithResponse Update the RBAC grants on the organization
+// PatchV2OrganizationsOrganizationIDAccessControlsWithBodyWithResponse Grant or revoke access to the organization
 //
-// Grant or revoke grants on roles of the resource.
+// **Note**: This endpoint is deprecated. Use `PATCH /v2/organization/accessControls` instead.
+//
+// Grant or revoke roles to users or teams in the current organization.
+//
+// This route is currently not supported by BYOC.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
 // Corresponds with PATCH /v2/organizations/{organizationID}/accessControls (the `PatchV2OrganizationsOrganizationIDAccessControls` operationId).
+//
+// Deprecated: this operation has been marked as deprecated upstream, but no `x-deprecated-reason` was set
 func (c *ClientWithResponses) PatchV2OrganizationsOrganizationIDAccessControlsWithBodyWithResponse(ctx context.Context, organizationID OrganizationID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PatchV2OrganizationsOrganizationIDAccessControlsResponse, error) {
 	rsp, err := c.PatchV2OrganizationsOrganizationIDAccessControlsWithBody(ctx, organizationID, contentType, body, reqEditors...)
 	if err != nil {
@@ -40197,13 +41474,18 @@ func (c *ClientWithResponses) PatchV2OrganizationsOrganizationIDAccessControlsWi
 	return ParsePatchV2OrganizationsOrganizationIDAccessControlsResponse(rsp)
 }
 
-// PatchV2OrganizationsOrganizationIDAccessControlsWithResponse Update the RBAC grants on the organization
+// PatchV2OrganizationsOrganizationIDAccessControlsWithResponse Grant or revoke access to the organization
 //
-// Grant or revoke grants on roles of the resource.
+// **Note**: This endpoint is deprecated. Use `PATCH /v2/organization/accessControls` instead.
+//
+// Grant or revoke roles to users or teams in the current organization.
+//
+// This route is currently not supported by BYOC.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
 // Corresponds with PATCH /v2/organizations/{organizationID}/accessControls (the `PatchV2OrganizationsOrganizationIDAccessControls` operationId).
+// Deprecated: this operation has been marked as deprecated upstream, but no `x-deprecated-reason` was set
 func (c *ClientWithResponses) PatchV2OrganizationsOrganizationIDAccessControlsWithResponse(ctx context.Context, organizationID OrganizationID, body PatchV2OrganizationsOrganizationIDAccessControlsJSONRequestBody, reqEditors ...RequestEditorFn) (*PatchV2OrganizationsOrganizationIDAccessControlsResponse, error) {
 	rsp, err := c.PatchV2OrganizationsOrganizationIDAccessControls(ctx, organizationID, body, reqEditors...)
 	if err != nil {
@@ -40214,11 +41496,15 @@ func (c *ClientWithResponses) PatchV2OrganizationsOrganizationIDAccessControlsWi
 
 // GetV2OrganizationsOrganizationIDClustersClusterIDMetricsWithResponse Gets metrics for a cluster
 //
-// Returns metrics for the specified cluster ID, in [OpenMetrics](https://github.com/OpenObservability/OpenMetrics/blob/main/specification/OpenMetrics.md) compatible format. You must specify the organization ID and cluster ID in the API call. To fetch the organization id use the /v1/organizations/current endpoint.
+// **Note**: This endpoint is deprecated. Use `GET /v2/clusters/{clusterID}/metrics` instead.
+//
+// Returns metrics for the specified cluster in the current organization, in [OpenMetrics](https://github.com/OpenObservability/OpenMetrics/blob/main/specification/OpenMetrics.md) compatible format. The returned metrics include metrics for all clusters in the group.
 //
 // Returns a wrapper object for the known response body format(s).
 //
 // Corresponds with GET /v2/organizations/{organizationID}/clusters/{clusterID}/metrics (the `GetV2OrganizationsOrganizationIDClustersClusterIDMetrics` operationId).
+//
+// Deprecated: this operation has been marked as deprecated upstream, but no `x-deprecated-reason` was set
 func (c *ClientWithResponses) GetV2OrganizationsOrganizationIDClustersClusterIDMetricsWithResponse(ctx context.Context, organizationID OrganizationID, clusterID ClusterID, reqEditors ...RequestEditorFn) (*GetV2OrganizationsOrganizationIDClustersClusterIDMetricsResponse, error) {
 	rsp, err := c.GetV2OrganizationsOrganizationIDClustersClusterIDMetrics(ctx, organizationID, clusterID, reqEditors...)
 	if err != nil {
@@ -40229,11 +41515,15 @@ func (c *ClientWithResponses) GetV2OrganizationsOrganizationIDClustersClusterIDM
 
 // GetV2OrganizationsOrganizationIDWorkspaceGroupsWorkspaceGroupIDMetricsWithResponse Gets metrics for a workspace group
 //
-// Returns metrics for the specified workspace group ID, in [OpenMetrics](https://github.com/OpenObservability/OpenMetrics/blob/main/specification/OpenMetrics.md) compatible format. You must specify the organization ID and workspace group ID in the API call. To fetch the organization id use the /v1/organizations/current endpoint.
+// **Note**: This endpoint is deprecated. Use `GET /v2/clusters/{clusterID}/metrics` instead.
+//
+// Returns metrics for the specified cluster group in the current organization, in [OpenMetrics](https://github.com/OpenObservability/OpenMetrics/blob/main/specification/OpenMetrics.md) compatible format. The returned metrics include metrics for all clusters in the group.
 //
 // Returns a wrapper object for the known response body format(s).
 //
 // Corresponds with GET /v2/organizations/{organizationID}/workspaceGroups/{workspaceGroupID}/metrics (the `GetV2OrganizationsOrganizationIDWorkspaceGroupsWorkspaceGroupIDMetrics` operationId).
+//
+// Deprecated: this operation has been marked as deprecated upstream, but no `x-deprecated-reason` was set
 func (c *ClientWithResponses) GetV2OrganizationsOrganizationIDWorkspaceGroupsWorkspaceGroupIDMetricsWithResponse(ctx context.Context, organizationID OrganizationID, workspaceGroupID WorkspaceGroupID, reqEditors ...RequestEditorFn) (*GetV2OrganizationsOrganizationIDWorkspaceGroupsWorkspaceGroupIDMetricsResponse, error) {
 	rsp, err := c.GetV2OrganizationsOrganizationIDWorkspaceGroupsWorkspaceGroupIDMetrics(ctx, organizationID, workspaceGroupID, reqEditors...)
 	if err != nil {
@@ -46422,6 +47712,110 @@ func ParsePatchV2ClustersClusterIDAccessControlsResponse(rsp *http.Response) (*P
 	return response, nil
 }
 
+// ParseDeleteV2ClustersClusterIDCaBundleResponse parses an HTTP response from a DeleteV2ClustersClusterIDCaBundleWithResponse call
+func ParseDeleteV2ClustersClusterIDCaBundleResponse(rsp *http.Response) (*DeleteV2ClustersClusterIDCaBundleResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &DeleteV2ClustersClusterIDCaBundleResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	return response, nil
+}
+
+// ParseGetV2ClustersClusterIDCaBundleResponse parses an HTTP response from a GetV2ClustersClusterIDCaBundleWithResponse call
+func ParseGetV2ClustersClusterIDCaBundleResponse(rsp *http.Response) (*GetV2ClustersClusterIDCaBundleResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetV2ClustersClusterIDCaBundleResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest CABundle
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case rsp.StatusCode == 400:
+		break // No content-type
+
+	case rsp.StatusCode == 401:
+		break // No content-type
+
+	case rsp.StatusCode == 404:
+		break // No content-type
+
+	case rsp.StatusCode == 429:
+		break // No content-type
+
+	case rsp.StatusCode == 500:
+		break // No content-type
+
+	}
+
+	return response, nil
+}
+
+// ParsePostV2ClustersClusterIDCaBundleResponse parses an HTTP response from a PostV2ClustersClusterIDCaBundleWithResponse call
+func ParsePostV2ClustersClusterIDCaBundleResponse(rsp *http.Response) (*PostV2ClustersClusterIDCaBundleResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &PostV2ClustersClusterIDCaBundleResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest struct {
+			// ClusterID The ID of the cluster the CA bundle was uploaded for
+			ClusterID openapi_types.UUID `json:"clusterID"`
+		}
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case rsp.StatusCode == 400:
+		break // No content-type
+
+	case rsp.StatusCode == 401:
+		break // No content-type
+
+	case rsp.StatusCode == 404:
+		break // No content-type
+
+	case rsp.StatusCode == 409:
+		break // No content-type
+
+	case rsp.StatusCode == 429:
+		break // No content-type
+
+	case rsp.StatusCode == 500:
+		break // No content-type
+
+	}
+
+	return response, nil
+}
+
 // ParseDeleteV2ClustersClusterIDDelegatedEntitiesResponse parses an HTTP response from a DeleteV2ClustersClusterIDDelegatedEntitiesWithResponse call
 func ParseDeleteV2ClustersClusterIDDelegatedEntitiesResponse(rsp *http.Response) (*DeleteV2ClustersClusterIDDelegatedEntitiesResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -46593,6 +47987,22 @@ func ParseGetV2ClustersClusterIDIdentityResponse(rsp *http.Response) (*GetV2Clus
 	case rsp.StatusCode == 500:
 		break // No content-type
 
+	}
+
+	return response, nil
+}
+
+// ParseGetV2ClustersClusterIDMetricsResponse parses an HTTP response from a GetV2ClustersClusterIDMetricsWithResponse call
+func ParseGetV2ClustersClusterIDMetricsResponse(rsp *http.Response) (*GetV2ClustersClusterIDMetricsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetV2ClustersClusterIDMetricsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
 	}
 
 	return response, nil
@@ -47813,6 +49223,98 @@ func ParseGetV2JobsJobIDParametersResponse(rsp *http.Response) (*GetV2JobsJobIDP
 	case rsp.StatusCode == 500:
 		break // No content-type
 
+	}
+
+	return response, nil
+}
+
+// ParseGetV2OrganizationResponse parses an HTTP response from a GetV2OrganizationWithResponse call
+func ParseGetV2OrganizationResponse(rsp *http.Response) (*GetV2OrganizationResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetV2OrganizationResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Organization
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case rsp.StatusCode == 400:
+		break // No content-type
+
+	case rsp.StatusCode == 401:
+		break // No content-type
+
+	case rsp.StatusCode == 429:
+		break // No content-type
+
+	case rsp.StatusCode == 500:
+		break // No content-type
+
+	}
+
+	return response, nil
+}
+
+// ParseGetV2OrganizationAccessControlsResponse parses an HTTP response from a GetV2OrganizationAccessControlsWithResponse call
+func ParseGetV2OrganizationAccessControlsResponse(rsp *http.Response) (*GetV2OrganizationAccessControlsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetV2OrganizationAccessControlsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest []ResourceRole
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case rsp.StatusCode == 400:
+		break // No content-type
+
+	case rsp.StatusCode == 401:
+		break // No content-type
+
+	case rsp.StatusCode == 429:
+		break // No content-type
+
+	case rsp.StatusCode == 500:
+		break // No content-type
+
+	}
+
+	return response, nil
+}
+
+// ParsePatchV2OrganizationAccessControlsResponse parses an HTTP response from a PatchV2OrganizationAccessControlsWithResponse call
+func ParsePatchV2OrganizationAccessControlsResponse(rsp *http.Response) (*PatchV2OrganizationAccessControlsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &PatchV2OrganizationAccessControlsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
 	}
 
 	return response, nil
@@ -49252,6 +50754,19 @@ func ParseGetV2UsersResponse(rsp *http.Response) (*GetV2UsersResponse, error) {
 	case rsp.StatusCode == 500:
 		break // No content-type
 
+	}
+
+	switch {
+	case rsp.StatusCode == 200:
+		var headers GetV2UsersResponse200Headers
+		if values := rsp.Header.Values("X-Next-Cursor"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-Next-Cursor", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XNextCursor = &value
+		}
+		response.Headers200 = &headers
 	}
 
 	return response, nil

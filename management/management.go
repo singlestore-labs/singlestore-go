@@ -1284,6 +1284,27 @@ func (e GetV1BillingUsageParamsAggregateBy) Valid() bool {
 	}
 }
 
+// Defines values for GetV1UsersParamsUserKind.
+const (
+	GetV1UsersParamsUserKindCloudPrincipal GetV1UsersParamsUserKind = "CloudPrincipal"
+	GetV1UsersParamsUserKindServiceAccount GetV1UsersParamsUserKind = "ServiceAccount"
+	GetV1UsersParamsUserKindStandard       GetV1UsersParamsUserKind = "Standard"
+)
+
+// Valid indicates whether the value is a known member of the GetV1UsersParamsUserKind enum.
+func (e GetV1UsersParamsUserKind) Valid() bool {
+	switch e {
+	case GetV1UsersParamsUserKindCloudPrincipal:
+		return true
+	case GetV1UsersParamsUserKindServiceAccount:
+		return true
+	case GetV1UsersParamsUserKindStandard:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for GetV2BillingUsageParamsMetric.
 const (
 	GetV2BillingUsageParamsMetricComputeCredit  GetV2BillingUsageParamsMetric = "ComputeCredit"
@@ -1544,6 +1565,48 @@ type BillingUsage struct {
 
 // BillingUsageMetric The metric type
 type BillingUsageMetric string
+
+// CABundle Represents the CA bundle of a cluster
+type CABundle struct {
+	// CaBundle PEM-encoded CA bundle. It may be empty if the state is `ERROR`.
+	//
+	// Example: -----BEGIN CERTIFICATE-----
+	// MIIB...
+	// -----END CERTIFICATE-----
+	CaBundle string `json:"caBundle"`
+
+	// ErrorMessage (If the state is `ERROR`) Describes why the most recent upload or removal failed
+	ErrorMessage *string `json:"errorMessage,omitempty"`
+
+	// State State of the CA bundle:
+	//
+	//   * `UPLOADED`: the CA bundle is in place.
+	//   * `PENDING`: reserved for an upload or removal in progress. This state isn't returned yet.
+	//   * `ERROR`: the most recent upload or removal failed. If the upload failed, `caBundle` is empty; to retry, upload the bundle again. If the removal failed, the bundle is still in place; to retry, remove it again.
+	//
+	//
+	// Example: UPLOADED
+	State CABundleState `json:"state"`
+}
+
+// CABundleState State of the CA bundle:
+//
+//   - `UPLOADED`: the CA bundle is in place.
+//   - `PENDING`: reserved for an upload or removal in progress. This state isn't returned yet.
+//   - `ERROR`: the most recent upload or removal failed. If the upload failed, `caBundle` is empty; to retry, upload the bundle again. If the removal failed, the bundle is still in place; to retry, remove it again.
+//
+// Example: UPLOADED
+type CABundleState string
+
+// CABundleUpload Represents the CA bundle to upload for a cluster
+type CABundleUpload struct {
+	// CaBundle PEM-encoded CA bundle. It must contain only ASCII characters and start with a valid PEM certificate block.
+	//
+	// Example: -----BEGIN CERTIFICATE-----
+	// MIIB...
+	// -----END CERTIFICATE-----
+	CaBundle string `json:"caBundle"`
+}
 
 // CloudFunctionCreate Represents information specified while creating a cloud function
 type CloudFunctionCreate struct {
@@ -4826,12 +4889,29 @@ type GetV1TeamsTeamIDIdentityRolesParams struct {
 
 // GetV1UsersParams defines parameters for GetV1Users.
 type GetV1UsersParams struct {
-	// Email Show only users with an email address matching this value or regular expression.
+	// Email Deprecated. Show only users whose email equals this value or matches it as an RE2 regular expression. The API server evaluates the expression. Matching is case-sensitive and unanchored. An address matches exactly even when the value is not a matching expression. \Q...\E quotes a literal inside an expression.
+	// Deprecated: this property has been marked as deprecated upstream, but no `x-deprecated-reason` was set
 	Email *string `form:"email,omitempty" json:"email,omitempty"`
+
+	// Limit Page size. Defaults to 1000 when omitted. Maximum 1000.
+	// One page of at most this many members is read. userKind is applied before the page is cut.
+	// The email filter applies to that page, so the array can be shorter than limit.
+	// An empty array means no later page matches.
+	// The response remains a JSON array.
+	Limit *int `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// Cursor Opaque page cursor returned in the `X-Next-Cursor` response header. Continues at the next page of members.
+	Cursor *string `form:"cursor,omitempty" json:"cursor,omitempty"`
+
+	// UserKind Return only members of this kind. The state service applies this before the page is cut, so limit counts members of this kind.
+	UserKind *GetV1UsersParamsUserKind `form:"userKind,omitempty" json:"userKind,omitempty"`
 
 	// Fields Comma-separated values list that correspond to the filtered fields for returned entities
 	Fields *Fields `form:"fields,omitempty" json:"fields,omitempty"`
 }
+
+// GetV1UsersParamsUserKind defines parameters for GetV1Users.
+type GetV1UsersParamsUserKind string
 
 // PostV1UsersJSONBody defines parameters for PostV1Users.
 type PostV1UsersJSONBody struct {
@@ -18094,6 +18174,42 @@ func NewGetV1UsersRequest(server string, params *GetV1UsersParams) (*http.Reques
 		if params.Email != nil {
 
 			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "email", *params.Email, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Limit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Cursor != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "cursor", *params.Cursor, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.UserKind != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "userKind", *params.UserKind, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
 				return nil, err
 			} else {
 				for _, qp := range strings.Split(queryFrag, "&") {
@@ -31404,11 +31520,18 @@ func (r GetV1TeamsTeamIDIdentityRolesResponse) ContentType() string {
 	return ""
 }
 
+// GetV1UsersResponse200Headers the declared response headers of an HTTP 200 response for GetV1Users
+type GetV1UsersResponse200Headers struct {
+	XNextCursor *string
+}
+
 type GetV1UsersResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
 	// JSON200 the response for an HTTP 200 `application/json` response
 	JSON200 *[]User
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *GetV1UsersResponse200Headers
 }
 
 // GetJSON200 returns the response for an HTTP 200 `application/json` response
@@ -45547,6 +45670,19 @@ func ParseGetV1UsersResponse(rsp *http.Response) (*GetV1UsersResponse, error) {
 	case rsp.StatusCode == 500:
 		break // No content-type
 
+	}
+
+	switch {
+	case rsp.StatusCode == 200:
+		var headers GetV1UsersResponse200Headers
+		if values := rsp.Header.Values("X-Next-Cursor"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-Next-Cursor", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XNextCursor = &value
+		}
+		response.Headers200 = &headers
 	}
 
 	return response, nil

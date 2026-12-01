@@ -1,0 +1,64 @@
+#!/usr/bin/env bash
+
+# Regenerates management/management.go the way .update does, with the v1 compat
+# overlay rebuilt first. Does not commit, tag, or push.
+#
+# Steps:
+#   1. .extract-v1-compat rebuilds management/v1-compat.yaml from the internal spec
+#   2. fetch the public spec and merge the overlay into it (public wins on collisions)
+#   3. regenerate management/management.go with oapi-codegen, then go mod tidy and go build
+#
+# Usage: ./management/.update-compat <path-to-management-api.yaml>
+#        MANAGEMENT_API_SPEC=<path> ./management/.update-compat
+
+set -euo pipefail
+
+if [[ $# -gt 1 ]]; then
+    echo "usage: $0 <path-to-management-api.yaml>" >&2
+    exit 1
+fi
+
+internal_spec="${1:-${MANAGEMENT_API_SPEC:-}}"
+if [[ -z "${internal_spec}" ]]; then
+    echo "usage: $0 <path-to-management-api.yaml> (or set MANAGEMENT_API_SPEC)" >&2
+    exit 1
+fi
+
+root="$(git rev-parse --show-toplevel)"
+cd "${root}/management"
+
+./.extract-v1-compat "${internal_spec}"
+
+schema="${root}/management/management.yaml"
+output="${root}/management/management.go"
+
+cleanup() {
+    rm -f "${schema}"
+}
+trap cleanup EXIT
+
+# Same tool versions as .update.
+go install github.com/mikefarah/yq/v4@v4.54.1
+go install github.com/oapi-codegen/oapi-codegen/v2/cmd/oapi-codegen@v2.8.1
+
+curl -fsS https://api.singlestore.com/spec > "${schema}"
+
+# Merge v1 endpoints that were public in spec 1.2.158 and hidden in 1.2.178.
+# Components already present in the public spec take precedence over the overlay.
+yq -i '
+  . as $live |
+  load("v1-compat.yaml") as $o |
+  .paths = .paths * ($o.paths | with_entries(select(.key as $k | $live.paths | has($k) | not))) |
+  .components.schemas = .components.schemas * ($o.components.schemas | with_entries(select(.key as $k | $live.components.schemas | has($k) | not))) |
+  .components.parameters = .components.parameters * ($o.components.parameters | with_entries(select(.key as $k | $live.components.parameters | has($k) | not)))
+' "${schema}"
+
+echo "Spec version: v$(yq .info.version "${schema}")"
+
+oapi-codegen -package management -generate types,client -o "${output}" "${schema}"
+
+go mod tidy
+go build
+
+echo "Generated ${output}"
+echo "Not committed. Review with: git diff --stat -- management/"

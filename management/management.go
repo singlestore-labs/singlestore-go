@@ -126,6 +126,27 @@ func (e AutoSuspendSuspendType) Valid() bool {
 	}
 }
 
+// Defines values for CABundleState.
+const (
+	CABundleStateERROR    CABundleState = "ERROR"
+	CABundleStatePENDING  CABundleState = "PENDING"
+	CABundleStateUPLOADED CABundleState = "UPLOADED"
+)
+
+// Valid indicates whether the value is a known member of the CABundleState enum.
+func (e CABundleState) Valid() bool {
+	switch e {
+	case CABundleStateERROR:
+		return true
+	case CABundleStatePENDING:
+		return true
+	case CABundleStateUPLOADED:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for CloudFunctionCreateTargetType.
 const (
 	CloudFunctionCreateTargetTypeCLUSTER          CloudFunctionCreateTargetType = "CLUSTER"
@@ -957,6 +978,48 @@ type AutoSuspend struct {
 
 // AutoSuspendSuspendType Type of auto-suspend
 type AutoSuspendSuspendType string
+
+// CABundle Represents the CA bundle of a cluster
+type CABundle struct {
+	// CaBundle PEM-encoded CA bundle. It may be empty if the state is `ERROR`.
+	//
+	// Example: -----BEGIN CERTIFICATE-----
+	// MIIB...
+	// -----END CERTIFICATE-----
+	CaBundle string `json:"caBundle"`
+
+	// ErrorMessage (If the state is `ERROR`) Describes why the most recent upload or removal failed
+	ErrorMessage *string `json:"errorMessage,omitempty"`
+
+	// State State of the CA bundle:
+	//
+	//   * `UPLOADED`: the CA bundle is in place.
+	//   * `PENDING`: reserved for an upload or removal in progress. This state isn't returned yet.
+	//   * `ERROR`: the most recent upload or removal failed. If the upload failed, `caBundle` is empty; to retry, upload the bundle again. If the removal failed, the bundle is still in place; to retry, remove it again.
+	//
+	//
+	// Example: UPLOADED
+	State CABundleState `json:"state"`
+}
+
+// CABundleState State of the CA bundle:
+//
+//   - `UPLOADED`: the CA bundle is in place.
+//   - `PENDING`: reserved for an upload or removal in progress. This state isn't returned yet.
+//   - `ERROR`: the most recent upload or removal failed. If the upload failed, `caBundle` is empty; to retry, upload the bundle again. If the removal failed, the bundle is still in place; to retry, remove it again.
+//
+// Example: UPLOADED
+type CABundleState string
+
+// CABundleUpload Represents the CA bundle to upload for a cluster
+type CABundleUpload struct {
+	// CaBundle PEM-encoded CA bundle. It must contain only ASCII characters and start with a valid PEM certificate block.
+	//
+	// Example: -----BEGIN CERTIFICATE-----
+	// MIIB...
+	// -----END CERTIFICATE-----
+	CaBundle string `json:"caBundle"`
+}
 
 // CloudFunctionCreate Represents information specified while creating a cloud function
 type CloudFunctionCreate struct {
@@ -3198,6 +3261,9 @@ type PatchV2ClustersClusterIDJSONRequestBody = Cluster
 // PatchV2ClustersClusterIDAccessControlsJSONRequestBody defines body for PatchV2ClustersClusterIDAccessControls for application/json ContentType.
 type PatchV2ClustersClusterIDAccessControlsJSONRequestBody = ControlAccessAction
 
+// PostV2ClustersClusterIDCaBundleJSONRequestBody defines body for PostV2ClustersClusterIDCaBundle for application/json ContentType.
+type PostV2ClustersClusterIDCaBundleJSONRequestBody = CABundleUpload
+
 // DeleteV2ClustersClusterIDDelegatedEntitiesJSONRequestBody defines body for DeleteV2ClustersClusterIDDelegatedEntities for application/json ContentType.
 type DeleteV2ClustersClusterIDDelegatedEntitiesJSONRequestBody = DelegatedEntitiesRemove
 
@@ -3999,6 +4065,56 @@ type ClientInterface interface {
 	//
 	// Corresponds with PATCH /v2/clusters/{clusterID}/accessControls (the `PatchV2ClustersClusterIDAccessControls` operationId).
 	PatchV2ClustersClusterIDAccessControls(ctx context.Context, clusterID ClusterID, body PatchV2ClustersClusterIDAccessControlsJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// DeleteV2ClustersClusterIDCaBundle Removes the CA bundle of a cluster
+	//
+	// Removes the CA bundle of the cluster. Clusters with the same `groupID` share one CA bundle, so the removal applies to all of them. If the cluster has no CA bundle, the request succeeds and does nothing. This includes the case where the most recent upload failed: the `ERROR` state remains until a new upload completes.
+	//
+	// The change is applied asynchronously, so wait for the removal to complete before uploading a new bundle. Don't send another upload or removal while one is in progress.
+	//
+	// Corresponds with DELETE /v2/clusters/{clusterID}/caBundle (the `DeleteV2ClustersClusterIDCaBundle` operationId).
+	DeleteV2ClustersClusterIDCaBundle(ctx context.Context, clusterID ClusterID, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetV2ClustersClusterIDCaBundle Gets the CA bundle of a cluster
+	//
+	// Returns the CA bundle of the cluster, along with its state. Clusters with the same `groupID` share one CA bundle, so the same bundle is returned for each of them.
+	//
+	// Uploads and removals are applied asynchronously. The response reflects the most recent completed upload or removal, not one that is still in progress. To wait for an upload to complete, poll this endpoint, with a timeout, until the state is `UPLOADED`. To wait for a removal to complete, poll until it returns a 404 status.
+	//
+	// If an earlier upload failed, the `ERROR` state is returned until a new upload completes. As a result, an `ERROR` state returned right after an upload may refer to the earlier attempt.
+	//
+	// Corresponds with GET /v2/clusters/{clusterID}/caBundle (the `GetV2ClustersClusterIDCaBundle` operationId).
+	GetV2ClustersClusterIDCaBundle(ctx context.Context, clusterID ClusterID, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// PostV2ClustersClusterIDCaBundleWithBody Uploads a CA bundle for a cluster
+	//
+	// Uploads a PEM-encoded CA bundle that the cluster uses to verify client certificates for mutual TLS (mTLS) connections. Clusters with the same `groupID` share one CA bundle, so the upload applies to all of them.
+	//
+	// A cluster can have only one CA bundle. If one already exists, the request fails with a 409 status. To replace a bundle, remove the existing one first, wait for the removal to complete, and then upload the new bundle.
+	//
+	// Don't send another upload or removal while one is in progress. Wait for it to complete first (see `GET /v2/clusters/{clusterID}/caBundle`).
+	//
+	// The change is applied asynchronously, so it can take a minute for the cluster to pick up the bundle.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /v2/clusters/{clusterID}/caBundle (the `PostV2ClustersClusterIDCaBundle` operationId).
+	PostV2ClustersClusterIDCaBundleWithBody(ctx context.Context, clusterID ClusterID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// PostV2ClustersClusterIDCaBundle Uploads a CA bundle for a cluster
+	//
+	// Uploads a PEM-encoded CA bundle that the cluster uses to verify client certificates for mutual TLS (mTLS) connections. Clusters with the same `groupID` share one CA bundle, so the upload applies to all of them.
+	//
+	// A cluster can have only one CA bundle. If one already exists, the request fails with a 409 status. To replace a bundle, remove the existing one first, wait for the removal to complete, and then upload the new bundle.
+	//
+	// Don't send another upload or removal while one is in progress. Wait for it to complete first (see `GET /v2/clusters/{clusterID}/caBundle`).
+	//
+	// The change is applied asynchronously, so it can take a minute for the cluster to pick up the bundle.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /v2/clusters/{clusterID}/caBundle (the `PostV2ClustersClusterIDCaBundle` operationId).
+	PostV2ClustersClusterIDCaBundle(ctx context.Context, clusterID ClusterID, body PostV2ClustersClusterIDCaBundleJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// DeleteV2ClustersClusterIDDelegatedEntitiesWithBody Removes entities that the cluster's cloud workload identity can assume
 	//
@@ -6096,6 +6212,96 @@ func (c *Client) PatchV2ClustersClusterIDAccessControlsWithBody(ctx context.Cont
 // Corresponds with PATCH /v2/clusters/{clusterID}/accessControls (the `PatchV2ClustersClusterIDAccessControls` operationId).
 func (c *Client) PatchV2ClustersClusterIDAccessControls(ctx context.Context, clusterID ClusterID, body PatchV2ClustersClusterIDAccessControlsJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewPatchV2ClustersClusterIDAccessControlsRequest(c.Server, clusterID, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// DeleteV2ClustersClusterIDCaBundle Removes the CA bundle of a cluster
+//
+// Removes the CA bundle of the cluster. Clusters with the same `groupID` share one CA bundle, so the removal applies to all of them. If the cluster has no CA bundle, the request succeeds and does nothing. This includes the case where the most recent upload failed: the `ERROR` state remains until a new upload completes.
+//
+// The change is applied asynchronously, so wait for the removal to complete before uploading a new bundle. Don't send another upload or removal while one is in progress.
+//
+// Corresponds with DELETE /v2/clusters/{clusterID}/caBundle (the `DeleteV2ClustersClusterIDCaBundle` operationId).
+func (c *Client) DeleteV2ClustersClusterIDCaBundle(ctx context.Context, clusterID ClusterID, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDeleteV2ClustersClusterIDCaBundleRequest(c.Server, clusterID)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetV2ClustersClusterIDCaBundle Gets the CA bundle of a cluster
+//
+// Returns the CA bundle of the cluster, along with its state. Clusters with the same `groupID` share one CA bundle, so the same bundle is returned for each of them.
+//
+// Uploads and removals are applied asynchronously. The response reflects the most recent completed upload or removal, not one that is still in progress. To wait for an upload to complete, poll this endpoint, with a timeout, until the state is `UPLOADED`. To wait for a removal to complete, poll until it returns a 404 status.
+//
+// If an earlier upload failed, the `ERROR` state is returned until a new upload completes. As a result, an `ERROR` state returned right after an upload may refer to the earlier attempt.
+//
+// Corresponds with GET /v2/clusters/{clusterID}/caBundle (the `GetV2ClustersClusterIDCaBundle` operationId).
+func (c *Client) GetV2ClustersClusterIDCaBundle(ctx context.Context, clusterID ClusterID, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetV2ClustersClusterIDCaBundleRequest(c.Server, clusterID)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// PostV2ClustersClusterIDCaBundleWithBody Uploads a CA bundle for a cluster
+//
+// Uploads a PEM-encoded CA bundle that the cluster uses to verify client certificates for mutual TLS (mTLS) connections. Clusters with the same `groupID` share one CA bundle, so the upload applies to all of them.
+//
+// A cluster can have only one CA bundle. If one already exists, the request fails with a 409 status. To replace a bundle, remove the existing one first, wait for the removal to complete, and then upload the new bundle.
+//
+// Don't send another upload or removal while one is in progress. Wait for it to complete first (see `GET /v2/clusters/{clusterID}/caBundle`).
+//
+// The change is applied asynchronously, so it can take a minute for the cluster to pick up the bundle.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /v2/clusters/{clusterID}/caBundle (the `PostV2ClustersClusterIDCaBundle` operationId).
+func (c *Client) PostV2ClustersClusterIDCaBundleWithBody(ctx context.Context, clusterID ClusterID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewPostV2ClustersClusterIDCaBundleRequestWithBody(c.Server, clusterID, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// PostV2ClustersClusterIDCaBundle Uploads a CA bundle for a cluster
+//
+// Uploads a PEM-encoded CA bundle that the cluster uses to verify client certificates for mutual TLS (mTLS) connections. Clusters with the same `groupID` share one CA bundle, so the upload applies to all of them.
+//
+// A cluster can have only one CA bundle. If one already exists, the request fails with a 409 status. To replace a bundle, remove the existing one first, wait for the removal to complete, and then upload the new bundle.
+//
+// Don't send another upload or removal while one is in progress. Wait for it to complete first (see `GET /v2/clusters/{clusterID}/caBundle`).
+//
+// The change is applied asynchronously, so it can take a minute for the cluster to pick up the bundle.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /v2/clusters/{clusterID}/caBundle (the `PostV2ClustersClusterIDCaBundle` operationId).
+func (c *Client) PostV2ClustersClusterIDCaBundle(ctx context.Context, clusterID ClusterID, body PostV2ClustersClusterIDCaBundleJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewPostV2ClustersClusterIDCaBundleRequest(c.Server, clusterID, body)
 	if err != nil {
 		return nil, err
 	}
@@ -10037,6 +10243,121 @@ func NewPatchV2ClustersClusterIDAccessControlsRequestWithBody(server string, clu
 	}
 
 	req, err := http.NewRequest(http.MethodPatch, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewDeleteV2ClustersClusterIDCaBundleRequest constructs an http.Request for the DeleteV2ClustersClusterIDCaBundle method
+func NewDeleteV2ClustersClusterIDCaBundleRequest(server string, clusterID ClusterID) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "clusterID", clusterID, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v2/clusters/%s/caBundle", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewGetV2ClustersClusterIDCaBundleRequest constructs an http.Request for the GetV2ClustersClusterIDCaBundle method
+func NewGetV2ClustersClusterIDCaBundleRequest(server string, clusterID ClusterID) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "clusterID", clusterID, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v2/clusters/%s/caBundle", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewPostV2ClustersClusterIDCaBundleRequest calls the generic PostV2ClustersClusterIDCaBundle builder with application/json body
+func NewPostV2ClustersClusterIDCaBundleRequest(server string, clusterID ClusterID, body PostV2ClustersClusterIDCaBundleJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewPostV2ClustersClusterIDCaBundleRequestWithBody(server, clusterID, "application/json", bodyReader)
+}
+
+// NewPostV2ClustersClusterIDCaBundleRequestWithBody constructs an http.Request for the PostV2ClustersClusterIDCaBundle method, with any body, and a specified content type
+func NewPostV2ClustersClusterIDCaBundleRequestWithBody(server string, clusterID ClusterID, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "clusterID", clusterID, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v2/clusters/%s/caBundle", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
 	if err != nil {
 		return nil, err
 	}
@@ -14338,6 +14659,60 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with PATCH /v2/clusters/{clusterID}/accessControls (the `PatchV2ClustersClusterIDAccessControls` operationId).
 	PatchV2ClustersClusterIDAccessControlsWithResponse(ctx context.Context, clusterID ClusterID, body PatchV2ClustersClusterIDAccessControlsJSONRequestBody, reqEditors ...RequestEditorFn) (*PatchV2ClustersClusterIDAccessControlsResponse, error)
 
+	// DeleteV2ClustersClusterIDCaBundleWithResponse Removes the CA bundle of a cluster
+	//
+	// Removes the CA bundle of the cluster. Clusters with the same `groupID` share one CA bundle, so the removal applies to all of them. If the cluster has no CA bundle, the request succeeds and does nothing. This includes the case where the most recent upload failed: the `ERROR` state remains until a new upload completes.
+	//
+	// The change is applied asynchronously, so wait for the removal to complete before uploading a new bundle. Don't send another upload or removal while one is in progress.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /v2/clusters/{clusterID}/caBundle (the `DeleteV2ClustersClusterIDCaBundle` operationId).
+	DeleteV2ClustersClusterIDCaBundleWithResponse(ctx context.Context, clusterID ClusterID, reqEditors ...RequestEditorFn) (*DeleteV2ClustersClusterIDCaBundleResponse, error)
+
+	// GetV2ClustersClusterIDCaBundleWithResponse Gets the CA bundle of a cluster
+	//
+	// Returns the CA bundle of the cluster, along with its state. Clusters with the same `groupID` share one CA bundle, so the same bundle is returned for each of them.
+	//
+	// Uploads and removals are applied asynchronously. The response reflects the most recent completed upload or removal, not one that is still in progress. To wait for an upload to complete, poll this endpoint, with a timeout, until the state is `UPLOADED`. To wait for a removal to complete, poll until it returns a 404 status.
+	//
+	// If an earlier upload failed, the `ERROR` state is returned until a new upload completes. As a result, an `ERROR` state returned right after an upload may refer to the earlier attempt.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /v2/clusters/{clusterID}/caBundle (the `GetV2ClustersClusterIDCaBundle` operationId).
+	GetV2ClustersClusterIDCaBundleWithResponse(ctx context.Context, clusterID ClusterID, reqEditors ...RequestEditorFn) (*GetV2ClustersClusterIDCaBundleResponse, error)
+
+	// PostV2ClustersClusterIDCaBundleWithBodyWithResponse Uploads a CA bundle for a cluster
+	//
+	// Uploads a PEM-encoded CA bundle that the cluster uses to verify client certificates for mutual TLS (mTLS) connections. Clusters with the same `groupID` share one CA bundle, so the upload applies to all of them.
+	//
+	// A cluster can have only one CA bundle. If one already exists, the request fails with a 409 status. To replace a bundle, remove the existing one first, wait for the removal to complete, and then upload the new bundle.
+	//
+	// Don't send another upload or removal while one is in progress. Wait for it to complete first (see `GET /v2/clusters/{clusterID}/caBundle`).
+	//
+	// The change is applied asynchronously, so it can take a minute for the cluster to pick up the bundle.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v2/clusters/{clusterID}/caBundle (the `PostV2ClustersClusterIDCaBundle` operationId).
+	PostV2ClustersClusterIDCaBundleWithBodyWithResponse(ctx context.Context, clusterID ClusterID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PostV2ClustersClusterIDCaBundleResponse, error)
+
+	// PostV2ClustersClusterIDCaBundleWithResponse Uploads a CA bundle for a cluster
+	//
+	// Uploads a PEM-encoded CA bundle that the cluster uses to verify client certificates for mutual TLS (mTLS) connections. Clusters with the same `groupID` share one CA bundle, so the upload applies to all of them.
+	//
+	// A cluster can have only one CA bundle. If one already exists, the request fails with a 409 status. To replace a bundle, remove the existing one first, wait for the removal to complete, and then upload the new bundle.
+	//
+	// Don't send another upload or removal while one is in progress. Wait for it to complete first (see `GET /v2/clusters/{clusterID}/caBundle`).
+	//
+	// The change is applied asynchronously, so it can take a minute for the cluster to pick up the bundle.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v2/clusters/{clusterID}/caBundle (the `PostV2ClustersClusterIDCaBundle` operationId).
+	PostV2ClustersClusterIDCaBundleWithResponse(ctx context.Context, clusterID ClusterID, body PostV2ClustersClusterIDCaBundleJSONRequestBody, reqEditors ...RequestEditorFn) (*PostV2ClustersClusterIDCaBundleResponse, error)
+
 	// DeleteV2ClustersClusterIDDelegatedEntitiesWithBodyWithResponse Removes entities that the cluster's cloud workload identity can assume
 	//
 	// Performs the same operation as the cluster group delegated entities DELETE endpoint. Removing entities through this cluster endpoint will update the delegated entities configuration for the entire cluster group. Entities to remove can be specified in the request body, via query parameters, or both (values will be merged and deduplicated).
@@ -17088,6 +17463,128 @@ func (r PatchV2ClustersClusterIDAccessControlsResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r PatchV2ClustersClusterIDAccessControlsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type DeleteV2ClustersClusterIDCaBundleResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+}
+
+// GetBody returns the raw response body bytes
+func (r DeleteV2ClustersClusterIDCaBundleResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r DeleteV2ClustersClusterIDCaBundleResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r DeleteV2ClustersClusterIDCaBundleResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r DeleteV2ClustersClusterIDCaBundleResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetV2ClustersClusterIDCaBundleResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *CABundle
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetV2ClustersClusterIDCaBundleResponse) GetJSON200() *CABundle {
+	return r.JSON200
+}
+
+// GetBody returns the raw response body bytes
+func (r GetV2ClustersClusterIDCaBundleResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetV2ClustersClusterIDCaBundleResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetV2ClustersClusterIDCaBundleResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetV2ClustersClusterIDCaBundleResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type PostV2ClustersClusterIDCaBundleResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *struct {
+		// ClusterID The ID of the cluster the CA bundle was uploaded for
+		ClusterID openapi_types.UUID `json:"clusterID"`
+	}
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r PostV2ClustersClusterIDCaBundleResponse) GetJSON200() *struct {
+	// ClusterID The ID of the cluster the CA bundle was uploaded for
+	ClusterID openapi_types.UUID `json:"clusterID"`
+} {
+	return r.JSON200
+}
+
+// GetBody returns the raw response body bytes
+func (r PostV2ClustersClusterIDCaBundleResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r PostV2ClustersClusterIDCaBundleResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r PostV2ClustersClusterIDCaBundleResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r PostV2ClustersClusterIDCaBundleResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -21420,6 +21917,84 @@ func (c *ClientWithResponses) PatchV2ClustersClusterIDAccessControlsWithResponse
 	return ParsePatchV2ClustersClusterIDAccessControlsResponse(rsp)
 }
 
+// DeleteV2ClustersClusterIDCaBundleWithResponse Removes the CA bundle of a cluster
+//
+// Removes the CA bundle of the cluster. Clusters with the same `groupID` share one CA bundle, so the removal applies to all of them. If the cluster has no CA bundle, the request succeeds and does nothing. This includes the case where the most recent upload failed: the `ERROR` state remains until a new upload completes.
+//
+// The change is applied asynchronously, so wait for the removal to complete before uploading a new bundle. Don't send another upload or removal while one is in progress.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /v2/clusters/{clusterID}/caBundle (the `DeleteV2ClustersClusterIDCaBundle` operationId).
+func (c *ClientWithResponses) DeleteV2ClustersClusterIDCaBundleWithResponse(ctx context.Context, clusterID ClusterID, reqEditors ...RequestEditorFn) (*DeleteV2ClustersClusterIDCaBundleResponse, error) {
+	rsp, err := c.DeleteV2ClustersClusterIDCaBundle(ctx, clusterID, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDeleteV2ClustersClusterIDCaBundleResponse(rsp)
+}
+
+// GetV2ClustersClusterIDCaBundleWithResponse Gets the CA bundle of a cluster
+//
+// Returns the CA bundle of the cluster, along with its state. Clusters with the same `groupID` share one CA bundle, so the same bundle is returned for each of them.
+//
+// Uploads and removals are applied asynchronously. The response reflects the most recent completed upload or removal, not one that is still in progress. To wait for an upload to complete, poll this endpoint, with a timeout, until the state is `UPLOADED`. To wait for a removal to complete, poll until it returns a 404 status.
+//
+// If an earlier upload failed, the `ERROR` state is returned until a new upload completes. As a result, an `ERROR` state returned right after an upload may refer to the earlier attempt.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /v2/clusters/{clusterID}/caBundle (the `GetV2ClustersClusterIDCaBundle` operationId).
+func (c *ClientWithResponses) GetV2ClustersClusterIDCaBundleWithResponse(ctx context.Context, clusterID ClusterID, reqEditors ...RequestEditorFn) (*GetV2ClustersClusterIDCaBundleResponse, error) {
+	rsp, err := c.GetV2ClustersClusterIDCaBundle(ctx, clusterID, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetV2ClustersClusterIDCaBundleResponse(rsp)
+}
+
+// PostV2ClustersClusterIDCaBundleWithBodyWithResponse Uploads a CA bundle for a cluster
+//
+// Uploads a PEM-encoded CA bundle that the cluster uses to verify client certificates for mutual TLS (mTLS) connections. Clusters with the same `groupID` share one CA bundle, so the upload applies to all of them.
+//
+// A cluster can have only one CA bundle. If one already exists, the request fails with a 409 status. To replace a bundle, remove the existing one first, wait for the removal to complete, and then upload the new bundle.
+//
+// Don't send another upload or removal while one is in progress. Wait for it to complete first (see `GET /v2/clusters/{clusterID}/caBundle`).
+//
+// The change is applied asynchronously, so it can take a minute for the cluster to pick up the bundle.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v2/clusters/{clusterID}/caBundle (the `PostV2ClustersClusterIDCaBundle` operationId).
+func (c *ClientWithResponses) PostV2ClustersClusterIDCaBundleWithBodyWithResponse(ctx context.Context, clusterID ClusterID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PostV2ClustersClusterIDCaBundleResponse, error) {
+	rsp, err := c.PostV2ClustersClusterIDCaBundleWithBody(ctx, clusterID, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParsePostV2ClustersClusterIDCaBundleResponse(rsp)
+}
+
+// PostV2ClustersClusterIDCaBundleWithResponse Uploads a CA bundle for a cluster
+//
+// Uploads a PEM-encoded CA bundle that the cluster uses to verify client certificates for mutual TLS (mTLS) connections. Clusters with the same `groupID` share one CA bundle, so the upload applies to all of them.
+//
+// A cluster can have only one CA bundle. If one already exists, the request fails with a 409 status. To replace a bundle, remove the existing one first, wait for the removal to complete, and then upload the new bundle.
+//
+// Don't send another upload or removal while one is in progress. Wait for it to complete first (see `GET /v2/clusters/{clusterID}/caBundle`).
+//
+// The change is applied asynchronously, so it can take a minute for the cluster to pick up the bundle.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v2/clusters/{clusterID}/caBundle (the `PostV2ClustersClusterIDCaBundle` operationId).
+func (c *ClientWithResponses) PostV2ClustersClusterIDCaBundleWithResponse(ctx context.Context, clusterID ClusterID, body PostV2ClustersClusterIDCaBundleJSONRequestBody, reqEditors ...RequestEditorFn) (*PostV2ClustersClusterIDCaBundleResponse, error) {
+	rsp, err := c.PostV2ClustersClusterIDCaBundle(ctx, clusterID, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParsePostV2ClustersClusterIDCaBundleResponse(rsp)
+}
+
 // DeleteV2ClustersClusterIDDelegatedEntitiesWithBodyWithResponse Removes entities that the cluster's cloud workload identity can assume
 //
 // Performs the same operation as the cluster group delegated entities DELETE endpoint. Removing entities through this cluster endpoint will update the delegated entities configuration for the entire cluster group. Entities to remove can be specified in the request body, via query parameters, or both (values will be merged and deduplicated).
@@ -24701,6 +25276,110 @@ func ParsePatchV2ClustersClusterIDAccessControlsResponse(rsp *http.Response) (*P
 	response := &PatchV2ClustersClusterIDAccessControlsResponse{
 		Body:         bodyBytes,
 		HTTPResponse: rsp,
+	}
+
+	return response, nil
+}
+
+// ParseDeleteV2ClustersClusterIDCaBundleResponse parses an HTTP response from a DeleteV2ClustersClusterIDCaBundleWithResponse call
+func ParseDeleteV2ClustersClusterIDCaBundleResponse(rsp *http.Response) (*DeleteV2ClustersClusterIDCaBundleResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &DeleteV2ClustersClusterIDCaBundleResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	return response, nil
+}
+
+// ParseGetV2ClustersClusterIDCaBundleResponse parses an HTTP response from a GetV2ClustersClusterIDCaBundleWithResponse call
+func ParseGetV2ClustersClusterIDCaBundleResponse(rsp *http.Response) (*GetV2ClustersClusterIDCaBundleResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetV2ClustersClusterIDCaBundleResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest CABundle
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case rsp.StatusCode == 400:
+		break // No content-type
+
+	case rsp.StatusCode == 401:
+		break // No content-type
+
+	case rsp.StatusCode == 404:
+		break // No content-type
+
+	case rsp.StatusCode == 429:
+		break // No content-type
+
+	case rsp.StatusCode == 500:
+		break // No content-type
+
+	}
+
+	return response, nil
+}
+
+// ParsePostV2ClustersClusterIDCaBundleResponse parses an HTTP response from a PostV2ClustersClusterIDCaBundleWithResponse call
+func ParsePostV2ClustersClusterIDCaBundleResponse(rsp *http.Response) (*PostV2ClustersClusterIDCaBundleResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &PostV2ClustersClusterIDCaBundleResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest struct {
+			// ClusterID The ID of the cluster the CA bundle was uploaded for
+			ClusterID openapi_types.UUID `json:"clusterID"`
+		}
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case rsp.StatusCode == 400:
+		break // No content-type
+
+	case rsp.StatusCode == 401:
+		break // No content-type
+
+	case rsp.StatusCode == 404:
+		break // No content-type
+
+	case rsp.StatusCode == 409:
+		break // No content-type
+
+	case rsp.StatusCode == 429:
+		break // No content-type
+
+	case rsp.StatusCode == 500:
+		break // No content-type
+
 	}
 
 	return response, nil

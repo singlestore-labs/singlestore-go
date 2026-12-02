@@ -1214,20 +1214,8 @@ type CloudWorkloadIdentity struct {
 
 // Cluster Represents the information related to a cluster (used for both GET responses and POST requests)
 type Cluster struct {
-	// AdminPassword The admin password for the cluster. The password must contain:
-	//
-	//   * At least 14 characters
-	//   * At least one uppercase character
-	//   * At least one lowercase character
-	//   * At least one numeric character
-	//   * At least one special character
-	//   * At most two consecutive sequential characters
-	//   * At most three consecutive identical characters
-	//
-	// If a password is not specified or if an invalid password is provided, a valid password is generated and returned in the response object.
-	//
-	//
-	// Example:
+	// AdminPassword Deprecated and not supported. Sending a non-empty adminPassword fails the request with HTTP 400. The admin password is generated and returned when a cluster is created.
+	// Deprecated: this property has been marked as deprecated upstream, but no `x-deprecated-reason` was set
 	AdminPassword *string `json:"adminPassword,omitempty"`
 
 	// AllowAllTraffic Whether all traffic is allowed
@@ -3985,7 +3973,7 @@ type ClientInterface interface {
 	//
 	// Creates a new cluster for the current user. This operation creates both a workspace and its workspace group in a single API call. You must specify the name, region, size, settings, and connectivity configuration for the cluster in the API request body.
 	//
-	// The admin user password can be specified in the request body. If the admin user password is not specified in the API request, a password is generated and returned in the response object.
+	// The admin user password is generated and returned in the response object. Sending a non-empty `adminPassword` in the request body is not supported and fails the request with HTTP 400.
 	//
 	// Takes any type of body and a specified content type.
 	//
@@ -3996,7 +3984,7 @@ type ClientInterface interface {
 	//
 	// Creates a new cluster for the current user. This operation creates both a workspace and its workspace group in a single API call. You must specify the name, region, size, settings, and connectivity configuration for the cluster in the API request body.
 	//
-	// The admin user password can be specified in the request body. If the admin user password is not specified in the API request, a password is generated and returned in the response object.
+	// The admin user password is generated and returned in the response object. Sending a non-empty `adminPassword` in the request body is not supported and fails the request with HTTP 400.
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -6051,7 +6039,7 @@ func (c *Client) GetV2Clusters(ctx context.Context, params *GetV2ClustersParams,
 //
 // Creates a new cluster for the current user. This operation creates both a workspace and its workspace group in a single API call. You must specify the name, region, size, settings, and connectivity configuration for the cluster in the API request body.
 //
-// The admin user password can be specified in the request body. If the admin user password is not specified in the API request, a password is generated and returned in the response object.
+// The admin user password is generated and returned in the response object. Sending a non-empty `adminPassword` in the request body is not supported and fails the request with HTTP 400.
 //
 // Takes any type of body and a specified content type.
 //
@@ -6072,7 +6060,7 @@ func (c *Client) PostV2ClustersWithBody(ctx context.Context, contentType string,
 //
 // Creates a new cluster for the current user. This operation creates both a workspace and its workspace group in a single API call. You must specify the name, region, size, settings, and connectivity configuration for the cluster in the API request body.
 //
-// The admin user password can be specified in the request body. If the admin user password is not specified in the API request, a password is generated and returned in the response object.
+// The admin user password is generated and returned in the response object. Sending a non-empty `adminPassword` in the request body is not supported and fails the request with HTTP 400.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -14572,7 +14560,7 @@ type ClientWithResponsesInterface interface {
 	//
 	// Creates a new cluster for the current user. This operation creates both a workspace and its workspace group in a single API call. You must specify the name, region, size, settings, and connectivity configuration for the cluster in the API request body.
 	//
-	// The admin user password can be specified in the request body. If the admin user password is not specified in the API request, a password is generated and returned in the response object.
+	// The admin user password is generated and returned in the response object. Sending a non-empty `adminPassword` in the request body is not supported and fails the request with HTTP 400.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -14583,7 +14571,7 @@ type ClientWithResponsesInterface interface {
 	//
 	// Creates a new cluster for the current user. This operation creates both a workspace and its workspace group in a single API call. You must specify the name, region, size, settings, and connectivity configuration for the cluster in the API request body.
 	//
-	// The admin user password can be specified in the request body. If the admin user password is not specified in the API request, a password is generated and returned in the response object.
+	// The admin user password is generated and returned in the response object. Sending a non-empty `adminPassword` in the request body is not supported and fails the request with HTTP 400.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -17199,7 +17187,7 @@ type PostV2ClustersResponse struct {
 	HTTPResponse *http.Response
 	// JSON200 the response for an HTTP 200 `application/json` response
 	JSON200 *struct {
-		// AdminPassword The generated admin password (if not provided in request)
+		// AdminPassword The generated admin password.
 		AdminPassword *string `json:"adminPassword,omitempty"`
 
 		// ClusterID ID of the created cluster (workspace)
@@ -17212,7 +17200,7 @@ type PostV2ClustersResponse struct {
 
 // GetJSON200 returns the response for an HTTP 200 `application/json` response
 func (r PostV2ClustersResponse) GetJSON200() *struct {
-	// AdminPassword The generated admin password (if not provided in request)
+	// AdminPassword The generated admin password.
 	AdminPassword *string `json:"adminPassword,omitempty"`
 
 	// ClusterID ID of the created cluster (workspace)
@@ -21776,7 +21764,7 @@ func (c *ClientWithResponses) GetV2ClustersWithResponse(ctx context.Context, par
 //
 // Creates a new cluster for the current user. This operation creates both a workspace and its workspace group in a single API call. You must specify the name, region, size, settings, and connectivity configuration for the cluster in the API request body.
 //
-// The admin user password can be specified in the request body. If the admin user password is not specified in the API request, a password is generated and returned in the response object.
+// The admin user password is generated and returned in the response object. Sending a non-empty `adminPassword` in the request body is not supported and fails the request with HTTP 400.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -21793,7 +21781,7 @@ func (c *ClientWithResponses) PostV2ClustersWithBodyWithResponse(ctx context.Con
 //
 // Creates a new cluster for the current user. This operation creates both a workspace and its workspace group in a single API call. You must specify the name, region, size, settings, and connectivity configuration for the cluster in the API request body.
 //
-// The admin user password can be specified in the request body. If the admin user password is not specified in the API request, a password is generated and returned in the response object.
+// The admin user password is generated and returned in the response object. Sending a non-empty `adminPassword` in the request body is not supported and fails the request with HTTP 400.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -25061,7 +25049,7 @@ func ParsePostV2ClustersResponse(rsp *http.Response) (*PostV2ClustersResponse, e
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest struct {
-			// AdminPassword The generated admin password (if not provided in request)
+			// AdminPassword The generated admin password.
 			AdminPassword *string `json:"adminPassword,omitempty"`
 
 			// ClusterID ID of the created cluster (workspace)

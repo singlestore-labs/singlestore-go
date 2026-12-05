@@ -1232,6 +1232,9 @@ type Cluster struct {
 	// ClusterID ID of the cluster (workspace)
 	ClusterID *openapi_types.UUID `json:"clusterID,omitempty"`
 
+	// CmekID Customer Managed Encryption Key (CMEK) ID. The key encrypts the cluster disk volumes and the new data bucket.
+	CmekID *string `json:"cmekID,omitempty"`
+
 	// CreatedAt Timestamp of when the cluster was created
 	CreatedAt *time.Time `json:"createdAt,omitempty"`
 
